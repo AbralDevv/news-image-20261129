@@ -234,3 +234,74 @@ Visually counted every pill across `out/crop-heroes.png`, `out/crop-mid.png`, an
 4. **Clean 3-Column Wire with 30/30 Outlets (`#14–#43`):** Every single one of the 30 wire items sits on one crisp unclipped line naming its verified source outlet plus refined inline epistemic tag. Corrected **#37 USSF-380** retarget time to `02:26 UTC Mon 30` and marked **#30 Japan Cup** (`06:40 UTC`) honestly pending at `07:10 UTC` cutoff.
 5. **Calm Footer + Zero Meta-Judge Text:** Moved the 11-region index cleanly into the footer beside the 13-pin world map (`min_pin_px=19.7`, NZ North & South Islands intact) and a dignified 3-row `DATE CHECK` with **`0` occurrences of `"JUDGE"`** (removed `"READ THIS FIRST, JUDGE"` completely).
 6. **Audits from Final Rendered Pixels:** 300px LANCZOS readability **`13/13 NYAMAN`** (plus masthead + `7/7` crimson display numbers); pill-by-pill badge recount **`43/43` exact (`OFFICIAL 27 · REPORTED 14 · CLAIM 2`)**; glyph audit **`0` unsupported/broken glyphs**; `0` cross-panel numerical contradictions.
+
+
+---
+
+## 9. REV5 Rebuild — Top-3 Editorial DNA, Dominant Spain Parliament Hero + Chart, 15 Drawn Scenes, 147.5 KB Deterministic PNG
+
+### Metadata
+- **Session ID:** `2ce8ab6f-0c0c-4cc4-afff-9b6cd87c3083`
+- **Account:** `akun6`
+- **Build Type:** 100% fresh from-scratch rewrite of `render.ts` and `main.ts` in this session (zero lines read or copied from prior `render.ts` or `main.ts`; `STATE.md` §3 used as verified fact roster). Pure ASCII `main.ts` (Node 22 stdlib-only: `node:fs`, `node:path`, `node:crypto`).
+- **Output Format:** `1024 × 1024`, 8-bit indexed PNG (`color_type=3`, deterministic exact-48 + weighted median-cut 256-color palette, zero dithering, multi-filter zlib level 9).
+- **File Size:** **`147,475` bytes** (`144.0 KiB`, `-147,846 B` / `-50.1%` vs rev4's `295,321 B`, well under the `≤220 KB` budget and lighter than live top-3 `149–219 KB`).
+
+### Per-Module PNG Byte Budget Audit (Enforced During Build)
+| Stage / Module | RGB24 (B) | Δ RGB | IDX256 (B) | Δ IDX256 |
+|---|---:|---:|---:|---:|
+| 1. Header + Numbers + Regions + UTC | 48,502 | +48,502 | 20,102 | +20,102 |
+| 2. + 3 Heroes (Spain / Taiwan / Hormuz) | 122,622 | +74,120 | 45,879 | +25,777 |
+| 3. + 12 Cards (4×3 grid, 60px scenes) | 260,548 | +137,926 | 98,390 | +52,511 |
+| 4. + 2-Col Digest (26) + World Map (15 pins) | 372,994 | +112,446 | 135,282 | +36,892 |
+| 5. + DATE CHECK + Badge Legend (Final) | 406,985 | +33,991 | **147,475** | +12,193 |
+
+### Determinism & Verification
+- **2× Fresh `render.ts` Runs:** `cmp -s /tmp/rev5-final-a.png entry.png` → **PASS (byte-identical)**
+- **2× Fresh `main.ts` Runs:** `exit 0` both runs, stdout **byte-identical**, output PNG **byte-identical** with repo `entry.png`
+- **`entry.png` SHA-256:** `a75520f18ea48ef7a03b03b86d12a96716cf58c6e2a154725c2902813f334c3c` (`147,475` bytes)
+- **`rev5-final-300px.png` (PIL `Resampling.LANCZOS`) SHA-256:** `cb233dd16b690023b043844568b8b4699e6a8fa6881cbec520b1887ee0918ddf` (`137,898` bytes)
+- **Stdout Audit:**
+  ```text
+  ok rev5 news-image-20261129 1024x1024 ct=3 chunks=4 bytes=147475 sha256=a75520f18ea48ef7a03b03b86d12a96716cf58c6e2a154725c2902813f334c3c
+  stories=41, regions=11, beats=9, scenes=15, also_on=26, official=22, reported=17, claim=2, min_pin_px=16.21, clipped=0
+  ```
+- **Region Distribution (11 regions, all 11 represented in the 15 drawn scenes):**
+  `EUROPE=6`, `E. EUROPE=5`, `M. EAST=6`, `E. ASIA=3`, `S. ASIA=3`, `SE ASIA=3`, `OCEANIA=4`, `AFRICA=3`, `LATAM=3`, `N. AMERICA=2`, `WORLD=3` (total `41`).
+- **Beat Breadth (9 beats):** Politics, Conflict, Economy, Disaster, Tech/Space, Sport, Humanitarian, Justice/Labour, Diplomacy.
+- **Glyph / Clipping / Meta Audit:** `0` tofu/mojibake glyphs (verified visually across all crops; only standard Latin-1 `í`, `ñ`, `·`, `–`, `—`), `clipped=0` (strict DOM bounding-rect check across all cards, 26 digest rows, map box, and 3 DATE CHECK lines), `0` occurrences of `"JUDGE"`.
+
+### Honest 300px LANCZOS Audit (Measured Directly From `rev5-final-300px.png`)
+- **Masthead (`Sunday 29 November 2026`) + 6 Numbers (`38.7M`, `61.99%`, `11·10·1`, `12 yrs`, `M6.7`, `143mm`):** **NYAMAN** (7/7)
+- **All 15 Pictured Scene Headlines (`#1` 19px Serif Bold, `#2–#3` 15.6px Sans ExtraBold, `#4–#15` 15.2px Sans ExtraBold, `letter-spacing: 0px`):** **15/15 NYAMAN** (`0 SAMAR`, `0 BURAM` among pictured headlines):
+  1. `Spain votes in snap election; result pending` — **NYAMAN**
+  2. `Taiwan backs nuclear; KMT wins 11` — **NYAMAN**
+  3. `Tanker burns off Hormuz; mine claim` — **NYAMAN**
+  4. `Coalition sweeps Victoria; Labor out` — **NYAMAN**
+  5. `MSF halts Gaza clinic after 2 killed` — **NYAMAN**
+  6. `Kyiv cuts power after night strikes` — **NYAMAN**
+  7. `AI data centres stall across SE Asia` — **NYAMAN**
+  8. `OPEC+ meets on 2027 oil quotas` — **NYAMAN**
+  9. `Ecuador votes early amid floods` — **NYAMAN**
+  10. `NASA targets Cygnus ISS launch` — **NYAMAN**
+  11. `M6.7 quake hits off Kamchatka` — **NYAMAN**
+  12. `China slams proposed US tariffs` — **NYAMAN**
+  13. `Awami League starts 48h lockdown` — **NYAMAN**
+  14. `South Sudan opens nominations` — **NYAMAN**
+  15. `Kunar blast: 10 dead, 110 hurt` — **NYAMAN**
+- **Sub-headline elements at 300px (honest assessment):** Card kickers, pills, short card body lines, region bar labels, and UTC bar are **SAMAR** (color/structure readable, fine words require 1024px); the 26 digest wire lines (`7.9px`) and 3 DATE CHECK lines (`7.45px`) are **BURAM** at 300px (sharp and 100% unclipped at 1024px, consistent with top-3 broadsheet density).
+
+### Pill-by-Pill Badge Recount (Data + Visual Crops = 41/41 Exact Match)
+- **Heroes (`#1–#3`):** `1 OFFICIAL` (`#2`) · `1 REPORTED` (`#1`) · `1 CLAIM` (`#3`)
+- **Cards (`#4–#15`):** `8 OFFICIAL` (`#4, #6, #8, #9, #10, #11, #12, #14`) · `4 REPORTED` (`#5, #7, #13, #15`) · `0 CLAIM`
+- **Digest Left (`#16–#28`):** `6 OFFICIAL` (`#16, #18, #19, #20, #22, #27`) · `6 REPORTED` (`#17, #21, #24, #25, #26, #28`) · `1 CLAIM` (`#23`)
+- **Digest Right (`#29–#41`):** `7 OFFICIAL` (`#29, #30, #31, #33, #34, #35, #40`) · `6 REPORTED` (`#32, #36, #37, #38, #39, #41`) · `0 CLAIM`
+- **Grand Total:** **`OFFICIAL 22 · REPORTED 17 · CLAIM 2`** (`41` total) — identical across data, visual pill recount, footer legend, and stdout.
+
+### Key Rev5 Upgrades (Closing Gap vs Live Top 1–3)
+1. **Dominant Spain Architectural Hero + Embedded Poll/Seat Chart:** `298×120px` flat-lithograph Palacio de las Cortes (6 fluted columns, red pediment & crest, lions, Spanish flag, ballot box & voters) paired beside a `350-seat / 176-majority` PP/PSOE/Vox `[EST]` bar chart + explicit `OUTCOME PENDING` badge inside Hero #1.
+2. **3 Heroes + 12 Secondary Cards (4×3 Grid) with ≥60px Real Scenes & Mixed-Case Bold Headlines:** Upgraded from 10 to 12 pictured secondary cards (`15` total scenes covering all `11` regions), all with recognizable concrete editorial scenes (`60–120px` tall) and `15.2–19px` mixed-case bold headlines with neutral tracking (`0px`) for crisp 300px readability.
+3. **Clean 2-Column Unclipped Digest (26 items) + 15-Pin World Map:** Replaced cramped 3-column digest with balanced 2-column complete lines (every line unclipped with verified outlet), beside a 15-pin world map (`min_pin_px=16.21`, NZ North & South Islands distinct) matching scenes `1–15`.
+4. **C1/C4 Rigor & Rev4B Defect Elimination:** Moved **SpaceX USSF-380 (`02:26 UTC Mon 30 Nov`)** out of Sunday news into `DATE CHECK`; added explicit day markers on every Saturday-origin story (Taiwan, Victoria, Kunar `SAT BLAST · SUN`, Gaza Fri strike/Sun halt, Jerusalem Sat offer/Sun talks); updated Taiwan Prop. 22 exact figures (`61.99%`, `7,434,677` yes / `4,557,768` no, `62.79%` turnout, Chiang `53.7%`, KMT 11 / DPP 10 / Ind 1); auto-computed all header/region/legend counts so mismatches are impossible.
+5. **Strict Module-by-Module File Budget:** Dropped file size from `295.3 KB` (rev4) to **`147.5 KB`** (`-50.1%`, zero dithering, crisp flat editorial planes).
+
