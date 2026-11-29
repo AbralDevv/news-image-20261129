@@ -8,11 +8,11 @@ A deterministic, zero-dependency Node 22 TypeScript program ([`main.ts`](./main.
 
 ## What It Renders
 
-- **43 verified stories** across **11 global regions** (minimum 3 stories per region) and **9 major news beats** (edition to `05:30 UTC`)
-- **3 Hero Lead Stories** (Spain's 29N snap election, Taiwan's 62% nuclear referendum & 11-10-1 final count, Strait of Hormuz burning tanker claim) with bespoke full-bleed SVG scenes, dark caption strips, and `WHY IT MATTERS` impact lines
-- **7 Verified Sunday Figures** (`THE DAY IN NUMBERS`: `38.7m`, `176`, `62.79%`, `12 yrs`, `113`, `M6.7`, `143mm`), **10 Pictured Secondary Stories** (`4–13`, including Victoria Labor fall, Netanyahu–Eisenkot talks, Kyiv 113 drones, Kamchatka M6.7, Gyeongju wildfire, Piura 143mm flood, NASA NG-25, Bologna Davis Cup, South Sudan, Dhaka) with short tag strips, and **30 Crisp Single-Line Dispatches** (`ALSO ON SUNDAY — 14 TO 43`)
-- **Sunday Hourly Timeline**, **World Map with 13 Non-Overlapping Pins** (including New Zealand North & South Islands), and a bold red-framed **`DATE CHECK — ONLY 29 NOVEMBER 2026 IS ON THIS PAGE`**
-- **Audited Epistemic Tier Badges** (`OFFICIAL 27 · REPORTED 14 · CLAIM 2`) with explicit footer legend
+- **43 verified stories** across **11 global regions** (minimum 3 stories per region) and **9 major news beats** (edition to `07:10 UTC`, zero fabricated pending outcomes)
+- **Asymmetric Broadsheet Front Page:** One dominant lead hero (**#1 Spain's 29N snap election**) paired with two co-lead heroes (**#2 Taiwan's 62% nuclear referendum & KMT 11 / DPP 10 / Ind 1 final count**, **#3 Strait of Hormuz burning tanker claim**), all with layered editorial lithograph-style SVG illustrations, `Noto Serif Display` / `Noto Serif` print headlines, dark caption strips, and `WHY IT MATTERS` impact lines
+- **7 Verified Sunday Figures** (`THE DAY IN NUMBERS`: `38.7m`, `176`, `62.79%`, `12 yrs`, `113`, `M6.7`, `143mm`), **10 Pictured Secondary Stories** (`#4–#13`) with panoramic editorial scenes, and a **clean 3-column single-line wire** (`ALSO ON SUNDAY — 14 TO 43`) where all 30 dispatches name their source outlet
+- **Sunday Clock**, **World Map with 13 Non-Overlapping Pins** (`min_pin_px=19.7`, New Zealand North & South Islands intact), calm footer **11-Region Index**, and a dignified 3-row **`DATE CHECK — ONLY 29 NOVEMBER 2026 IS ON THIS PAGE`**
+- **Audited Epistemic Badges** (`OFFICIAL 27 · REPORTED 14 · CLAIM 2`) in a lossless `1024×1024` RGB PNG (`295,321` bytes)
 
 ## Run Locally
 

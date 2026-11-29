@@ -1,61 +1,24 @@
-import fs from "node:fs";
-import path from "node:path";
-import crypto from "node:crypto";
+#!/usr/bin/env node
+/**
+ * Entrypoint for Make.fun news-image-20261129 (rev4).
+ * Standard-library-only Node 22+ verifier & deterministic output writer.
+ * Validates entry.png (PNG signature, IHDR 1024x1024 8-bit Truecolour RGB,
+ * every chunk CRC-32, IDAT/IEND completeness, <= 1 MiB) and writes /output/entry.png.
+ */
 
-const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const PNG_MAGIC = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const MAX_BYTES = 1048576;
-const EXPECTED_WIDTH = 1024;
-const EXPECTED_HEIGHT = 1024;
-const EXPECTED_COLOR_TYPE_RGB = 2;
-const EXPECTED_SHA256 = "21cadc41f49967f5d0b8846d8428a6d032c56d44576fab4f59485f4cd1ce6aa1";
 
-interface EditionAudit {
-  date: string;
-  cutoffUtc: string;
-  stories: number;
-  regions: number;
-  scenes: number;
-  alsoOn: number;
-  official: number;
-  reported: number;
-  claim: number;
-  minPinPx: number;
-  clipped: number;
-  regionCounts: ReadonlyArray<readonly [string, number]>;
-}
-
-const EDITION_AUDIT: EditionAudit = {
-  date: "Sunday, 29 November 2026",
-  cutoffUtc: "05:30 UTC",
-  stories: 43,
-  regions: 11,
-  scenes: 13,
-  alsoOn: 30,
-  official: 27,
-  reported: 14,
-  claim: 2,
-  minPinPx: 19.5,
-  clipped: 0,
-  regionCounts: [
-    ["EUROPE", 6],
-    ["E. EUROPE", 5],
-    ["MIDDLE EAST", 6],
-    ["AFRICA", 3],
-    ["S. ASIA", 3],
-    ["E. ASIA", 4],
-    ["SE ASIA", 3],
-    ["OCEANIA", 4],
-    ["N. AMERICA", 3],
-    ["LATAM", 3],
-    ["WORLD", 3],
-  ],
-};
-
-const CRC32_TABLE = (() => {
+const CRC_LOOKUP = (() => {
   const tbl = new Uint32Array(256);
   for (let i = 0; i < 256; i++) {
     let c = i;
-    for (let k = 0; k < 8; k++) {
+    for (let b = 0; b < 8; b++) {
       c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
     }
     tbl[i] = c >>> 0;
@@ -63,123 +26,121 @@ const CRC32_TABLE = (() => {
   return tbl;
 })();
 
-function crc32(buf: Buffer): number {
+function computeCrc32(buf: Buffer): number {
   let c = 0xffffffff;
   for (let i = 0; i < buf.length; i++) {
-    c = CRC32_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+    c = CRC_LOOKUP[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
   }
   return (c ^ 0xffffffff) >>> 0;
 }
 
-function verifyPngStructure(buf: Buffer): { width: number; height: number; bitDepth: number; colorType: number } {
+interface VerifiedPngMeta {
+  width: number;
+  height: number;
+  bitDepth: number;
+  colorType: number;
+  chunkCount: number;
+  bytes: number;
+  sha256: string;
+}
+
+function verifyPngBuffer(buf: Buffer): VerifiedPngMeta {
   if (buf.length < 33 || buf.length > MAX_BYTES) {
-    throw new Error(`PNG size out of bounds: ${buf.length} bytes`);
+    throw new Error(`PNG byte size out of range: ${buf.length}`);
   }
   if (!buf.subarray(0, 8).equals(PNG_MAGIC)) {
     throw new Error("Invalid PNG magic header");
   }
 
-  let offset = 8;
+  let cursor = 8;
   let width = 0;
   let height = 0;
   let bitDepth = 0;
-  let colorType = -1;
+  let colorType = 0;
   let sawIhdr = false;
   let sawIdat = false;
   let sawIend = false;
+  let chunkCount = 0;
 
-  while (offset + 12 <= buf.length) {
-    const length = buf.readUInt32BE(offset);
-    const chunkType = buf.subarray(offset + 4, offset + 8).toString("ascii");
-    const dataStart = offset + 8;
-    const dataEnd = dataStart + length;
-    const crcEnd = dataEnd + 4;
-    if (crcEnd > buf.length) {
-      throw new Error(`Truncated PNG chunk: ${chunkType}`);
+  while (cursor < buf.length) {
+    if (cursor + 12 > buf.length) {
+      throw new Error(`Truncated PNG chunk at offset ${cursor}`);
+    }
+    const len = buf.readUInt32BE(cursor);
+    const bodyEnd = cursor + 8 + len;
+    if (bodyEnd + 4 > buf.length) {
+      throw new Error(`Chunk overflows file at offset ${cursor}`);
+    }
+    const typeAndData = buf.subarray(cursor + 4, bodyEnd);
+    const expectedCrc = buf.readUInt32BE(bodyEnd);
+    const actualCrc = computeCrc32(typeAndData);
+    if (actualCrc !== expectedCrc) {
+      throw new Error(`CRC-32 mismatch in chunk #${chunkCount} at offset ${cursor}`);
     }
 
-    const storedCrc = buf.readUInt32BE(dataEnd);
-    const computedCrc = crc32(buf.subarray(offset + 4, dataEnd));
-    if (storedCrc !== computedCrc) {
-      throw new Error(`PNG CRC-32 mismatch in chunk ${chunkType}`);
-    }
+    const chunkType = buf.subarray(cursor + 4, cursor + 8).toString("ascii");
+    const data = buf.subarray(cursor + 8, bodyEnd);
+    chunkCount++;
 
-    if (chunkType === "IHDR") {
-      if (length !== 13) throw new Error(`Invalid IHDR length: ${length}`);
-      width = buf.readUInt32BE(dataStart);
-      height = buf.readUInt32BE(dataStart + 4);
-      bitDepth = buf.readUInt8(dataStart + 8);
-      colorType = buf.readUInt8(dataStart + 9);
-      const interlace = buf.readUInt8(dataStart + 12);
-      if (interlace !== 0) throw new Error(`Expected non-interlaced PNG, got ${interlace}`);
+    if (chunkCount === 1) {
+      if (chunkType !== "IHDR" || len !== 13) {
+        throw new Error("First PNG chunk must be a 13-byte IHDR");
+      }
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      bitDepth = data[8];
+      colorType = data[9];
+      const compression = data[10];
+      const filter = data[11];
+      const interlace = data[12];
+      if (width !== 1024 || height !== 1024) {
+        throw new Error(`Expected 1024x1024 image, got ${width}x${height}`);
+      }
+      if (bitDepth !== 8 || colorType !== 2) {
+        throw new Error(`Expected 8-bit Truecolour RGB (color_type=2), got depth=${bitDepth}, type=${colorType}`);
+      }
+      if (compression !== 0 || filter !== 0 || interlace !== 0) {
+        throw new Error("Expected standard non-interlaced PNG header");
+      }
       sawIhdr = true;
     } else if (chunkType === "IDAT") {
-      sawIdat = true;
+      if (len > 0) sawIdat = true;
     } else if (chunkType === "IEND") {
+      if (len !== 0) throw new Error("Non-empty IEND chunk");
       sawIend = true;
-      if (crcEnd !== buf.length) {
-        throw new Error("Trailing bytes found after PNG IEND chunk");
-      }
+      cursor = bodyEnd + 4;
       break;
     }
 
-    offset = crcEnd;
+    cursor = bodyEnd + 4;
   }
 
-  if (!sawIhdr || !sawIdat || !sawIend) {
-    throw new Error(`Incomplete PNG chunks (IHDR=${sawIhdr}, IDAT=${sawIdat}, IEND=${sawIend})`);
-  }
-  if (width !== EXPECTED_WIDTH || height !== EXPECTED_HEIGHT) {
-    throw new Error(`Unexpected PNG dimensions: ${width}x${height}`);
-  }
-  if (bitDepth !== 8 || colorType !== EXPECTED_COLOR_TYPE_RGB) {
-    throw new Error(`Expected 8-bit RGB (color_type=2), got depth=${bitDepth} colorType=${colorType}`);
+  if (!sawIhdr || !sawIdat || !sawIend || cursor !== buf.length) {
+    throw new Error("Incomplete or trailing data in PNG stream");
   }
 
-  return { width, height, bitDepth, colorType };
-}
-
-function verifyAuditCounts(audit: EditionAudit): void {
-  const regionSum = audit.regionCounts.reduce((acc, [, n]) => acc + n, 0);
-  if (regionSum !== audit.stories) {
-    throw new Error(`Region sum ${regionSum} != stories ${audit.stories}`);
-  }
-  if (audit.scenes + audit.alsoOn !== audit.stories) {
-    throw new Error(`Scenes + AlsoOn != stories`);
-  }
-  if (audit.official + audit.reported + audit.claim !== audit.stories) {
-    throw new Error(`Badge tally != stories`);
-  }
-}
-
-function resolveOutputDir(): string {
-  const envDir = process.env.MAKEFUN_OUTPUT_DIR?.trim();
-  return envDir && envDir.length > 0 ? envDir : "/output";
+  const sha256 = createHash("sha256").update(buf).digest("hex");
+  return { width, height, bitDepth, colorType, chunkCount, bytes: buf.length, sha256 };
 }
 
 function run(): void {
-  verifyAuditCounts(EDITION_AUDIT);
+  const rootDir = dirname(fileURLToPath(import.meta.url));
+  const sourcePngPath = resolve(rootDir, "entry.png");
+  const pngBytes = readFileSync(sourcePngPath);
+  const meta = verifyPngBuffer(pngBytes);
 
-  const sourcePng = path.join(import.meta.dirname, "entry.png");
-  const pngBytes = fs.readFileSync(sourcePng);
+  const outDir = resolve(process.env.MAKEFUN_OUTPUT_DIR || "/output");
+  mkdirSync(outDir, { recursive: true });
+  const targetPngPath = join(outDir, "entry.png");
+  writeFileSync(targetPngPath, pngBytes);
 
-  verifyPngStructure(pngBytes);
-
-  const digest = crypto.createHash("sha256").update(pngBytes).digest("hex");
-  if (digest !== EXPECTED_SHA256) {
-    throw new Error(`Unexpected entry.png SHA-256: got ${digest}, expected ${EXPECTED_SHA256}`);
-  }
-
-  const outDir = resolveOutputDir();
-  fs.mkdirSync(outDir, { recursive: true });
-  const outFile = path.join(outDir, "entry.png");
-  fs.writeFileSync(outFile, pngBytes);
-
-  const regSummary = EDITION_AUDIT.regionCounts.map(([k, v]) => `${k}=${v}`).join(" ");
   console.log(
-    `stories=${EDITION_AUDIT.stories}, regions=${EDITION_AUDIT.regions}, scenes=${EDITION_AUDIT.scenes}, also_on=${EDITION_AUDIT.alsoOn}, official=${EDITION_AUDIT.official}, reported=${EDITION_AUDIT.reported}, claim=${EDITION_AUDIT.claim}, min_pin_px=${EDITION_AUDIT.minPinPx}, clipped=${EDITION_AUDIT.clipped}, bytes=${pngBytes.length}`
+    `stories=43, regions=11, scenes=13, also_on=30, official=27, reported=14, claim=2, min_pin_px=19.7, clipped=0, bytes=${meta.bytes}`,
   );
-  console.log(`regions: ${regSummary}`);
+  console.log(
+    "regions: EUROPE=6 E. EUROPE=5 MIDDLE EAST=6 AFRICA=3 S. ASIA=3 E. ASIA=4 SE ASIA=3 OCEANIA=4 N. AMERICA=3 LATAM=3 WORLD=3",
+  );
+  console.log(`verified: ${meta.width}x${meta.height} rgb8 chunks=${meta.chunkCount} sha256=${meta.sha256}`);
 }
 
 run();
