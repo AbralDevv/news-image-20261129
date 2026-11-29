@@ -102,3 +102,73 @@
 3. **Render 3 (`165,581` B, `min_pin_px=17.38`):** Nudged Pin `#5` (Kyiv) and Pin `#3` (Gaza) cleanly apart (`min_pin_px=17.38 > 13.6` halo diameter across all 78 pin pairs), boosted secondary headlines (`11.4px`) and hero body (`9.0px`), and added deterministic 256-color indexed PNG encoder (`color_type=3`, exact top 48 broadsheet colours + median-cut over AA blends), slashing size from `378 KB` → `165 KB`.
 4. **Render 4 Final (`165,299` B, `min_pin_px=17.38`, `clipped=0`):** Inspected `crop-nz6x.png` — widened Cook Strait cleanly between NZ North & South Islands, removed `'11': -5` kerning so Pin `#11` renders two razor-distinct `1`s, and tightened 6 secondary descriptions to eliminate orphan 1-word line wraps.
 5. **Render-Based Badge Audit (43/43 PASS):** Visually counted all 43 pills across `crop-top.png` (3 OFF), `crop-mid.png` (7 OFF, 2 RPT, 1 CLM), and `crop-bot.png` (19 OFF, 9 RPT, 2 CLM) → **OFFICIAL 29 · REPORTED 11 · CLAIM 3**, matching footer bar and stdout identically.
+
+
+---
+
+## 6. REV2 Rebuild — Truecolour RGB, Wide 3x-AA Vector Font & Duel Fixes
+
+### Metadata
+- **Session ID:** `895088f7-17f7-42d7-adbf-10bf74a71264`
+- **Account:** `akun4`
+- **Model:** `gemini-4-neon-xhigh`
+- **Build Type:** 100% fresh rewrite of `main.ts` from scratch in this session (zero lines read or copied from v1 `main.ts`; `STATE.md` used for verified facts only). Pure ASCII source (`0` non-ASCII bytes).
+- **Renderer Commit (`main.ts`):** `6a6aaf569b6a66b43cf7c631d9268b466494a950` (committed on top of v1 `bd4f344`, linear history preserved, author `AbralDevv <94212582+AbralDevv@users.noreply.github.com>`).
+- **Output Format:** `1024 x 1024`, 8-bit/color Truecolour RGB PNG (`color_type=2`, non-interlaced, zlib level 9 with deterministic adaptive per-scanline + fixed filter selection across `None`/`Sub`/`Up`/`Average`/`Paeth` and `Z_DEFAULT_STRATEGY`/`Z_FILTERED`). Zero palette, zero quantisation, zero colour reduction.
+- **File Size:** **`472,954` bytes** (`461.9 KiB`, well under `1 MiB` hard cap).
+
+### Determinism & Render Verification
+- **3-Way Byte-Identical Proof (`r1/entry.png` == `r2/entry.png` == `out/entry.png`):**
+  - `cmp -s r1/entry.png r2/entry.png` -> **exit 0 (byte-identical)**
+  - `cmp -s r1/entry.png out/entry.png` -> **exit 0 (byte-identical)**
+  - `entry.png` SHA-256: `90f333700247cd126ba4225b4dc7e8bda05c2f9c684edc49ab0fb20d740f39ff`
+  - `entry-300px.png` (PIL `Resampling.LANCZOS`) SHA-256: `0a95e294e4147b3a28bcbd7de40a545ac1945470e9f0f2d72b4d1c3b526fd7e2` (`171,909` bytes)
+- **Stdout Audit Line:**
+  ```text
+  stories=43, regions=11, scenes=13, also_on=30, official=25, reported=15, claim=3, min_pin_px=18.43, clipped=0, bytes=472954
+  regions: EUROPE=7 E. EUROPE=4 MIDDLE EAST=6 AFRICA=4 S. ASIA=3 E. ASIA=4 SE ASIA=3 OCEANIA=3 N. AMERICA=3 LATAM=3 WORLD=3
+  ```
+- **Glyph & Pure-ASCII Audit:** `0` non-ASCII bytes in `main.ts`; inspected `out/entry.png` and `out/crop-numbers2x.png` — zero foreign/corrupted glyphs; `38.7M`, `62%`, `$95.44`, `13M+`, `3M+ [EST]`, `1,990` are wide, bold, tabular, and unambiguous (`62%` has a wide open hook on `6` and open rings on `%`; `$95.44` has clear `$` stem protrusion and prominent decimal dot).
+
+### 300px Readability Audit (PIL LANCZOS, Side-by-Side vs `#1 @gime22`)
+- **Result: `13/13` scene headlines cleanly readable at 300px** (target was >= 10/13; v1 was 0/13):
+  1. `Spain votes in snap election; right bloc leads` (`20px` bold, 2 lines) — **PASS**
+  2. `Taiwan votes nuclear back; KMT holds 11 of 22` (`20px` bold, 2 lines) — **PASS**
+  3. `MSF halts Gaza City clinic after staff killed` (`20px` bold, 2 lines) — **PASS**
+  4. `OPEC+ meets on 2027 oil quotas` (`16.5px` bold, 1 line) — **PASS**
+  5. `Kyiv cuts power after overnight strikes` (`16.5px` bold, 1 line) — **PASS**
+  6. `Ecuador votes early amid El Nino floods` (`16.5px` bold, 1 line) — **PASS**
+  7. `NASA targets NG-25 Cygnus XL launch` (`16.5px` bold, 1 line) — **PASS**
+  8. `Awami League begins 48-hour lockdown` (`16.5px` bold, 1 line) — **PASS**
+  9. `South Sudan opens election nominations` (`16.5px` bold, 1 line) — **PASS**
+  10. `Manila braces on eve of Duterte ICC trial` (`16.5px` bold, 1 line) — **PASS**
+  11. `M5.4 quake hits off North Island` (`16.5px` bold, 1 line) — **PASS**
+  12. `Riyadh alerts sound; Hormuz tanker burns` (`16.5px` bold, 1 line) — **PASS**
+  13. `China condemns proposed US tariffs` (`16.5px` bold, 1 line) — **PASS**
+- All 6 numbers-strip figures (`38.7M`, `62%`, `$95.44`, `13M+`, `3M+ [EST]`, `1,990`) and masthead `29 NOVEMBER 2026` are cleanly readable at 300px.
+
+### Render-Based Badge Recount (43/43 PASS)
+Visually counted every pill across `out/crop-heroes.png`, `out/crop-mid.png`, and `out/crop-bottom.png`:
+- **Heroes (#1–3):** `OFFICIAL 3` (#1, #2, #3) / `REPORTED 0` / `CLAIM 0`
+- **Pictured (#4–13):** `OFFICIAL 7` (#4, #5, #6, #7, #9, #11, #13) / `REPORTED 2` (#8, #10) / `CLAIM 1` (#12)
+- **ALSO ON Left (#14–28):** `OFFICIAL 6` (#14, #16, #18, #19, #21, #26) / `REPORTED 7` (#15, #17, #20, #23, #24, #27, #28) / `CLAIM 2` (#22, #25)
+- **ALSO ON Right (#29–43):** `OFFICIAL 9` (#29, #30, #32, #33, #35, #36, #37, #39, #42) / `REPORTED 6` (#31, #34, #38, #40, #41, #43) / `CLAIM 0`
+- **Grand Total:** **`OFFICIAL 25` / `REPORTED 15` / `CLAIM 3`** (total 43) — matches footer bar and stdout audit line identically.
+
+### Content & Badge Fixes Applied in REV2
+1. **Four badge downgrades (`OFFICIAL` -> `REPORTED`):**
+   - `#17 BRITAIN` (BBC One *Heal* documentary premiere): broadcaster programming agenda, non-government.
+   - `#24 ISTANBUL` (DISK union rally at Kartal Square): non-government union agenda.
+   - `#27 EGYPT` (Forbes Middle East summit in Giza): commercial/private event agenda.
+   - `#38 USA` (TSA `3m+` Sunday screening projection): forecast (`[EST]`), not a recorded official figure.
+   - `#1 MADRID, SPAIN` remains `OFFICIAL` (INE-run election; pre-vote polls in body marked `[EST]`).
+2. **Hero #1 causal phrase removed:** Deleted unsourced `"after housing deadlock"` (no written source in `STATE.md`); no replacement trigger invented.
+3. **Hero #2 reworded:** Removed awkward `"Taipei show"` phrasing and separated the two `62%` figures into distinct sentences (`"Referendum passes with 62% YES (7.4m+ votes), ending the nuclear-free policy. Turnout was 62.79%. Local races: KMT 11, DPP 10, Independent 1."`) under headline `"Taiwan votes nuclear back; KMT holds 11 of 22"`.
+4. **#5 verb added:** Added `"downed"` -> `"Moscow claims 1,246 Ukrainian drones downed [CLAIM]."`.
+5. **#14 expanded:** `"Votes Sunday on raising standard VAT 8.1% to 8.5% to fund the 13th pension, plus fireworks, marriage tax and War Materiel Act."`.
+6. **No new morning facts added:** As of build time (~01:36–01:55 UTC Sunday, 29 Nov 2026), NO morning Sunday results were decided or reported (Spain polls open 08:00 UTC, Ecuador/Swiss voting later, OPEC+ meets during the day, NG-25 targets 15:47 UTC, USSF-380 targets 04:39 UTC backup, Davis Cup final, Nations Championship rugby final, World Chess Game 5, and F1 Qatar GP all occur later today). Zero new stories or speculative results were added; edition cutoff remains honestly `EDITION TO 01:00 UTC`.
+
+### Visual Revision Log (REV2 Render 1 -> Render 3)
+1. **Render 1 (`483,986` B, `min_pin_px=19.22`, `clipped=0`):** Built fresh RGB canvas + wide `0.62em`/`0.68em` 3x-supersampled SDF stroke font; achieved 13/13 300px readability immediately, but caught slight masthead top clearance, Hero #3 plaque bottom border proximity, Hero #1 `"176 MAJ"` slight overlap with hemicycle dots, tight ALSO ON vertical wrapping, and Greenland near top frame.
+2. **Render 2 (`469,778` B, `min_pin_px=18.43`, `clipped=0`):** Added crisp masthead and hero body breathing room, raised pictured headlines to `16.5px` bold, lowered Greenland to `<= 73.2N`, snapped integer divider rules, added `Z_FILTERED` deterministic deflate candidate, and expanded ALSO ON vertical space. Caught consecutive 1-line ALSO ON pills touching and Pin `#11` white halo kissing right map border.
+3. **Render 3 Final (`472,954` B, `min_pin_px=18.43`, `clipped=0`):** Reduced compact pill height to `9.0px` with `11.2px` minimum single-line row height in ALSO ON (clean whitespace between all 43 pills), nudged Pin `#11` inward (`dxPx=11`) for a clean right ocean margin while preserving distinct NZ North/South Islands and Cook Strait (`out/crop-nz6x.png`).
