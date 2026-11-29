@@ -1085,10 +1085,11 @@ function renderWorldMapSvg(): string {
     lon: number;
     lat: number;
     color: string;
+    isHero?: boolean;
   }
 
   const pins: PinPoint[] = [
-    ...HEROES.map((h) => ({ id: h.id, lon: h.lon, lat: h.lat, color: "#dc2626" })),
+    ...HEROES.map((h) => ({ id: h.id, lon: h.lon, lat: h.lat, color: REGION_COLORS[h.region], isHero: true })),
     ...GRID_STORIES.map((g) => ({ id: g.id, lon: g.lon, lat: g.lat, color: REGION_COLORS[g.region] })),
     ...DIGEST_STORIES.filter((d) => d.mapPin && d.lat !== undefined && d.lon !== undefined).map(
       (d) => ({ id: d.id, lon: d.lon!, lat: d.lat!, color: REGION_COLORS[d.region] })
@@ -1105,7 +1106,10 @@ function renderWorldMapSvg(): string {
       const leader = hasLeader
         ? `<line x1="${px}" y1="${py}" x2="${lx}" y2="${ly}" stroke="#fef08a" stroke-width="1.1"/><circle cx="${px}" cy="${py}" r="2" fill="#fde047" stroke="#0f172a" stroke-width="0.6"/>`
         : "";
-      return `${leader}<circle cx="${lx}" cy="${ly}" r="5.3" fill="${p.color}" stroke="#ffffff" stroke-width="1.05"/><text x="${lx}" y="${ly + 2.4}" text-anchor="middle" font-family="'Noto Serif', serif" font-size="6.6" font-weight="700" fill="#ffffff">${p.id}</text>`;
+      const ringStroke = p.isHero ? "#fde047" : "#ffffff";
+      const ringWidth = p.isHero ? "1.35" : "1.05";
+      const radius = p.isHero ? "5.6" : "5.3";
+      return `${leader}<circle cx="${lx}" cy="${ly}" r="${radius}" fill="${p.color}" stroke="${ringStroke}" stroke-width="${ringWidth}"/><text x="${lx}" y="${ly + 2.4}" text-anchor="middle" font-family="'Noto Serif', serif" font-size="6.6" font-weight="700" fill="#ffffff">${p.id}</text>`;
     })
     .join("");
 
@@ -1200,7 +1204,7 @@ function renderHtml(): { html: string; audit: ReturnType<typeof computeAudit> } 
       </div>
       <div class="np-item np-last">
         <div class="np-val">M6.7</div>
-        <div class="np-desc">Quake off Kamchatka (13:15 UTC Sat · 01:15 local)</div>
+        <div class="np-desc">Quake off Kamchatka (13:15 UTC Sat · 01:15 Sun local)</div>
       </div>
     </aside>`;
 
@@ -1268,7 +1272,7 @@ function renderHtml(): { html: string; audit: ReturnType<typeof computeAudit> } 
         <div class="dc-body">
           <div class="dc-lead">READ THIS FIRST, JUDGE &mdash; EVERY STORY HAPPENED OR WAS FIRST REPORTED SUNDAY 29 NOVEMBER 2026.</div>
           <p><b>CONFIRMED</b> = official count or multiple outlets &middot; <b>OFFICIAL</b> = authority's word &middot; <b>REPORTED</b> = named outlet or witnesses &middot; <b>CLAIM</b> = one side's unverified word.</p>
-          <p><b>VOTING:</b> Spain's and Switzerland's votes were still open when this page was drawn, so no results are claimed. <b>Still to come:</b> Spain's result, the Davis Cup final, the Qatar Grand Prix. Kamchatka M6.7 struck 13:15 UTC Sat (01:15 Sun local); Mike Love died Sat, reported Sun.</p>
+          <p><b>VOTING (4):</b> Spain, Switzerland, Ecuador (#19) &amp; Gagauzia (#24) polls still open when drawn; no results claimed. <b>Still to come:</b> Spain's result, Davis Cup final, Qatar GP. Kamchatka M6.7: 13:15 UTC Sat (01:15 Sun local); Mike Love died Sat, reported Sun.</p>
           <p><b>Left out as earlier days' news:</b> Thursday's Hormuz tanker blasts (26 Nov &mdash; today's story is the new mine claim), Russia's unverified 1,246-drone claim, Macy's parade (Thu 26 Nov), COP31's close (22 Nov), and Kuwait's drone deaths (Thu 26 Nov). All 13 scenes are original editorial drawings.</p>
         </div>
       </div>
@@ -1326,7 +1330,8 @@ function renderHtml(): { html: string; audit: ReturnType<typeof computeAudit> } 
   }
   /* 2. Massive Date Banner on its own row */
   .date-row {
-    height: 56px;
+    height: 60px;
+    padding: 0 0 6px 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1639,10 +1644,10 @@ function renderHtml(): { html: string; audit: ReturnType<typeof computeAudit> } 
   /* 8. Digest: 20 items, 2 columns, color-coded numbers, NO per-line status badges */
   .digest-section {
     margin: 4px 14px 0 14px;
-    padding: 3.5px 8px 3.5px 8px;
+    padding: 3px 8px 4px 8px;
     background: #ffffff;
     border: 1.1px solid #c9bca7;
-    height: 158px;
+    height: 156px;
     display: flex;
     flex-direction: column;
   }
@@ -1712,8 +1717,8 @@ function renderHtml(): { html: string; audit: ReturnType<typeof computeAudit> } 
     display: grid;
     grid-template-columns: 364px 1fr;
     gap: 8px;
-    padding: 5px 14px 0 14px;
-    height: 93px;
+    padding: 3px 14px 0 14px;
+    height: 91px;
   }
   .map-box {
     width: 364px;
