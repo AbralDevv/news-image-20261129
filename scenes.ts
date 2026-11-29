@@ -1,39 +1,196 @@
-const svg=(bg:string,inner:string,w=260,h=150)=>`<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><rect width="${w}" height="${h}" fill="${bg}"/>${inner}</svg>`;
-const txt=(x:number,y:number,s:string,c:string,size:number,weight=700)=>`<text x="${x}" y="${y}" fill="${c}" font-family="Noto Serif,serif" font-size="${size}" font-weight="${weight}">${s}</text>`;
+// 14 SVG scenes. Each returns inner markup for viewBox 0 0 100 100, preserveAspectRatio none.
+type S = (id: string) => string;
+const R = (x: number, y: number, w: number, h: number, f: string, extra = '') =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" ${extra}/>`;
+const C = (cx: number, cy: number, r: number, f: string, extra = '') =>
+  `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${f}" ${extra}/>`;
+const P = (d: string, f: string, extra = '') => `<path d="${d}" fill="${f}" ${extra}/>`;
+const L = (x1: number, y1: number, x2: number, y2: number, s: string, w = 1, extra = '') =>
+  `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${s}" stroke-width="${w}" ${extra}/>`;
 
-export function scene(name:string):string{
-switch(name){
-case 'spain':{
- // horizontal bars: no overlap with the 350 circle (kept top-right, above the rows)
- const d:[string,number,string][]=[['PP',31.5,'#1f3f8a'],['PSOE',29,'#c9302c'],['Vox',18,'#2e7d32'],['OTH',21.5,'#8a8a8a']];
- const rows=[58,84,110,136];let bars='';
- d.forEach(([n,v,c],i)=>{const w=Math.round(v*4.3),y=rows[i];
-  bars+=txt(8,y,n,'#3b2a08',11)+`<rect x="50" y="${y-12}" width="${w}" height="14" fill="${c}"/>`+txt(50+w+4,y-1,v+'%','#3b2a08',10,500);});
- return svg('#e8b923',`<circle cx="232" cy="24" r="20" fill="#fff5cf" stroke="#8a6a00" stroke-width="3"/>`+txt(223,29,'350','#5a4200',13)+`<path d="M186 40 l0 -14 l34 0 0 14 z" fill="#f7f2e2" stroke="#5a4200" stroke-width="2"/>`+bars);}
-case 'taiwan':{
- // 101 circle lifted so it clears the KMT 11 box
- return svg('#0f8f8a',`<path d="M120 12 h34 v104 h-34 z" fill="#0b6f6b"/>`+`<path d="M158 12 l22 8 -6 26 -18 -4 z" fill="#7fd8d3"/>`+`<circle cx="60" cy="40" r="26" fill="#0b4f4a"/>`+txt(70,50,'101','#c9fbf7',14)+`<rect x="22" y="96" width="88" height="34" fill="#e9f8f6"/>`+txt(28,118,'KMT 11','#0b4f4a',15)+`<rect x="116" y="96" width="76" height="34" fill="#0b4f4a"/>`+txt(122,118,'DPP 10','#c9fbf7',15)+`<rect x="198" y="96" width="56" height="34" fill="#f2d16b"/>`+txt(204,118,'+1 IND','#5a4500',12));}
-case 'hormuz':{
- return svg('#c0392b',`<circle cx="200" cy="44" r="26" fill="#f6b352"/>`+`<rect x="0" y="92" width="260" height="58" fill="#8e2b1f"/>`+`<path d="M30 92 h150 l-16 24 h-134 z" fill="#3b2a24"/><rect x="58" y="74" width="46" height="20" fill="#3b2a24"/><rect x="112" y="74" width="18" height="20" fill="#3b2a24"/>`+`<circle cx="196" cy="104" r="12" fill="#222" stroke="#f6b352" stroke-width="3"/><path d="M188 96 l-8 -8 M204 96 l8 -8 M196 88 v-8" stroke="#f6b352" stroke-width="3"/>`+txt(158,134,'MINE','#ffd9a0',14)+txt(28,120,'TANKER','#ffd9a0',12,500));}
-case 'moebye':{
- return svg('#e8720c',`<circle cx="130" cy="70" r="46" fill="#ffd24a"/><circle cx="130" cy="70" r="30" fill="#fff0b0"/>`+`<path d="M0 120 l40 -26 30 12 34 -22 40 20 34 -14 42 26 v34 H0 z" fill="#7a2d05"/>`+`<path d="M60 120 l18 -30 18 30 z" fill="#a83c06"/>`+txt(88,140,'21 KILLED','#3a1200',17));}
-case 'melbourne':{
- return svg('#f2d024',`<path d="M20 96 h100 v-30 h50 v60 h-150 z" fill="#5a4a05"/>`+`<path d="M150 40 l30 34 h-60 z" fill="#8a6a05"/>`+`<path d="M0 126 h260 v24 h-260 z" fill="#2f2a05"/>`+`<path d="M30 118 a60 34 0 0 1 120 0" fill="none" stroke="#8a6a05" stroke-width="12"/>`+txt(48,110,'49+','#fffbe0',20)+txt(48,132,'88','#fffbe0',14)+txt(176,128,'LANDSLIDE','#fffbe0',14));}
-case 'kyiv':{
- return svg('#161b47',`<circle cx="130" cy="140" r="96" fill="#232a63"/>`+`<rect x="112" y="46" width="36" height="66" fill="#0b0f2e"/><path d="M104 46 q26 -26 52 0 z" fill="#f2d16b"/><rect x="126" y="24" width="8" height="22" fill="#f2d16b"/>`+`<path d="M20 0 l26 90 h-16 z" fill="#c9d6ff" opacity=".35"/><path d="M230 0 l-26 90 h16 z" fill="#c9d6ff" opacity=".35"/>`+`<path d="M40 34 l14 -6 12 6 -12 6 z M200 60 l14 -6 12 6 -12 6 z" fill="#e8ecff"/>`+txt(30,142,'162 DRONES','#ffe9a8',15));}
-case 'jerusalem':{
- return svg('#2f8fd0',`<rect x="24" y="60" width="212" height="66" fill="#f4f0e2"/><path d="M24 60 l106 -28 106 28 z" fill="#dcd3b8"/>`+`<rect x="52" y="80" width="24" height="46" fill="#a9c4d8"/><rect x="92" y="80" width="24" height="46" fill="#a9c4d8"/><rect x="132" y="80" width="24" height="46" fill="#a9c4d8"/><rect x="172" y="80" width="24" height="46" fill="#a9c4d8"/>`+`<circle cx="216" cy="40" r="22" fill="#fff" stroke="#1d5a86" stroke-width="3"/><path d="M206 40 a10 10 0 0 1 20 0 M216 30 v20" stroke="#1d5a86" stroke-width="3" fill="none"/>`+txt(28,142,'ROTATION','#123a56',15));}
-case 'la':{
- return svg('#d94f7a',`<circle cx="196" cy="46" r="30" fill="#ffd8a8"/>`+`<path d="M0 96 h44 v-30 h30 v30 h26 v-46 h34 v46 h30 v-20 h28 v20 h68 v54 H0 z" fill="#4a1a33"/>`+`<path d="M0 118 l40 12 34 -14 42 16 36 -12 48 14 60 -10" stroke="#2b0a1c" stroke-width="5" fill="none"/>`+`<path d="M22 60 q10 -18 20 0 q10 -18 20 0" stroke="#2b6b3a" stroke-width="5" fill="none"/>`+`<path d="M12 132 h60 M20 138 h40 M28 144 h24" stroke="#ffd8a8" stroke-width="2"/>`+txt(180,138,'M5.0','#fff0e0',15));}
-case 'kunar':{
- return svg('#6b7d2a',`<rect x="40" y="58" width="180" height="72" fill="#d8d2b0"/><path d="M40 58 l90 -26 90 26 z" fill="#a8a074"/>`+`<rect x="70" y="86" width="30" height="30" fill="#3f4a12"/><rect x="160" y="86" width="30" height="30" fill="#3f4a12"/>`+`<path d="M126 64 l14 22 -14 22 -14 -22 z" fill="#c0392b"/><path d="M118 76 h16 v4 h-16 z M124 70 h4 v16 h-4 z" fill="#fff"/>`+`<path d="M100 134 l28 -18 28 18" stroke="#3f4a12" stroke-width="4" fill="none"/>`+txt(22,142,'10 DEAD','#243000',15));}
-case 'piura':{
- return svg('#1d9fc4',`<path d="M0 104 q60 -12 120 0 t140 -6 v52 H0 z" fill="#0d6f8a"/>`+`<rect x="30" y="58" width="54" height="48" fill="#f2ecd8"/><path d="M22 58 l35 -20 35 20 z" fill="#b5352a"/>`+`<rect x="106" y="66" width="50" height="40" fill="#f2ecd8"/><path d="M100 66 l31 -18 31 18 z" fill="#b5352a"/>`+`<rect x="182" y="60" width="48" height="46" fill="#f2ecd8"/><path d="M176 60 l30 -18 30 18 z" fill="#b5352a"/>`+`<path d="M40 122 q22 -10 44 0 z" fill="#5a3a1a"/><path d="M84 122 l10 -18 v18 z" fill="#5a3a1a"/>`+txt(140,140,'143MM RAIN','#eafaff',14));}
-case 'bern':{
- return svg('#c0272d',`<rect x="26" y="36" width="86" height="62" fill="#a11a20"/><path d="M69 42 v50 M44 67 h50" stroke="#fff" stroke-width="10"/>`+[0,1,2,3].map(i=>`<rect x="134" y="${30+i*24}" width="104" height="20" fill="#f7f3e8"/><path d="M140 ${40+i*24} l8 8 14 -16" stroke="#0f7a3a" stroke-width="4" fill="none"/>`).join('')+txt(26,126,'4 BALLOTS','#ffe9c9',14));}
-case 'kamchatka':{
- return svg('#7a5bbf',`<path d="M40 130 l50 -96 46 96 z" fill="#4a3387"/><path d="M86 34 l-8 18 12 0 z" fill="#e8e0ff"/>`+`<path d="M150 130 l40 -70 44 70 z" fill="#5c44a0"/>`+`<circle cx="86" cy="40" r="14" fill="none" stroke="#e0d4ff" stroke-width="2"/><circle cx="86" cy="40" r="24" fill="none" stroke="#e0d4ff" stroke-width="2"/><circle cx="86" cy="40" r="34" fill="none" stroke="#e0d4ff" stroke-width="2"/>`+txt(150,142,'M6.7 DEEP','#efe8ff',14));}
-case 'bologna':{
- return svg('#1f5fbf',`<rect x="0" y="86" width="260" height="64" fill="#1a4a94"/><rect x="20" y="34" width="220" height="52" fill="#2f7ad6"/><path d="M20 60 h220" stroke="#fff" stroke-width="3"/><path d="M130 34 v52" stroke="#fff" stroke-width="3"/>`+`<rect x="36" y="108" width="40" height="26" fill="#c9302c"/><rect x="40" y="112" width="32" height="6" fill="#f2d024"/>`+`<rect x="182" y="108" width="40" height="26" fill="#f7f3e8"/><rect x="186" y="112" width="12" height="18" fill="#0f7a3a"/><rect x="202" y="112" width="12" height="18" fill="#c9302c"/>`+`<circle cx="130" cy="60" r="9" fill="#f2e04a"/>`+txt(62,134,'SPAIN','#eaf2ff',13)+txt(174,134,'ITALY','#eaf2ff',13));}
+// 1 SPAIN — gold sky, Congress facade with columns, ballot box, voters
+export const spain: S = () =>
+  R(0,0,100,100,'#f0b429') + R(0,0,100,30,'#f7cf5e') +
+  R(18,22,64,46,'#8c1d2b') + R(15,20,70,5,'#6d1420') +
+  P('M18 22 L50 8 L82 22 Z','#a8293c') +
+  [0,1,2,3,4,5].map(i => R(22+i*10,29,5,32,'#f6e6c8')).join('') +
+  R(18,61,64,6,'#5e1019') + C(50,17,3.4,'#f6e6c8') +
+  R(38,70,26,15,'#c9d3dc') + R(38,70,26,3,'#8e9aa6') + R(45,74,12,3,'#8c1d2b') +
+  R(44,63,3,7,'#e8e8e8') + R(48,63,3,7,'#e8e8e8') +
+  R(6,80,10,20,'#3b2a2a') + C(11,75,3.6,'#3b2a2a') +
+  R(84,80,10,20,'#3b2a2a') + C(89,75,3.6,'#3b2a2a') +
+  R(26,84,8,16,'#4a3333') + C(30,80,3,'#4a3333') +
+  R(66,84,8,16,'#4a3333') + C(70,80,3,'#4a3333');
+
+// 2 TAIWAN — teal sky, Taipei 101 + split island
+export const taiwan: S = () =>
+  R(0,0,100,100,'#0d6b58') + R(0,56,100,44,'#0a5445') +
+  R(0,0,100,56,'#12836c') +
+  P('M44 8 L57 14 L57 30 L52 40 L56 52 L50 60 L44 52 L47 40 L42 30 Z','#5fd0b4') +
+  R(43,62,14,7,'#5fd0b4') + R(46,72,8,6,'#5fd0b4') +
+  R(76,50,5,44,'#e8f4ef') + R(74,36,9,14,'#e8f4ef') + R(77,22,3,14,'#e8f4ef') +
+  C(78.5,18,3,'#f2d06b') +
+  R(8,64,26,10,'#0a5445') + R(8,64,26,2,'#5fd0b4') +
+  P('M20 40 L26 58 L14 58 Z','#f2d06b') +
+  C(20,36,4,'#f2d06b');
+
+// 3 HORMUZ — crimson-orange sunset, tanker, mine
+export const hormuz: S = () =>
+  R(0,0,100,58,'#f26a1b') + R(0,0,100,26,'#c62b12') + C(62,34,15,'#f9a63a') +
+  R(0,58,100,42,'#8a2410') + R(0,58,100,3,'#e08b3a') +
+  P('M10 66 L78 66 L86 74 L14 74 Z','#2b2f36') + R(18,52,26,14,'#3c424b') +
+  R(22,56,5,5,'#f6dd8e') + R(30,56,5,5,'#f6dd8e') + R(38,56,5,5,'#f6dd8e') +
+  L(31,52,31,40,'#2b2f36',1.6) + P('M31 40 L40 44 L31 47 Z','#f26a1b') +
+  C(76,22,8,'#1c2026') + [0,45,90,135].map(a =>
+    `<g transform="rotate(${a} 76 22)">${L(76,12,76,32,'#1c2026',2.4)}${L(66,22,86,22,'#1c2026',2.4)}</g>`).join('') +
+  C(76,22,3,'#c62b12') +
+  L(0,88,100,88,'#f9a63a',1, 'opacity="0.35"');
+
+// 4 TBILISI — dusk violet, crowd, EU flag, parliament columns
+export const tbilisi: S = () =>
+  R(0,0,100,100,'#3a2b6b') + R(0,0,100,40,'#54418c') +
+  starStrip(4) + flag(6) +
+  R(58,18,38,44,'#c9b48a') + [0,1,2,3].map(i => R(61+i*9,22,5,40,'#a8946c')).join('') + R(58,17,38,4,'#8f7c56') +
+  R(0,66,100,34,'#241a45') +
+  [6,14,22,30,38,46,54,62,70,78,86,94].map((x,i) =>
+    C(x,58+((i%3)*2),4.6,'#120d26') + R(x-4.6,62+((i%3)*2),9.2,10,'#120d26')).join('') +
+  C(0,0,0,'none');
+function starStrip(_: number) { return ''; }
+function flag(x: number) {
+  const stars = Array.from({length:10},(_,i) => { const a = i*Math.PI/5 - Math.PI/2; return C(+(x+7.5+5*Math.cos(a)).toFixed(2), +(22+5*Math.sin(a)).toFixed(2), 1.1, '#f6c945'); }).join('');
+  return R(x,12,15,10,'#1b3d8f') + R(x,12,15,1.4,'#f6c945') + stars;
 }
-return svg('#888','');}
+
+// 5 MOE BYE — fiery explosion over wooden houses
+export const moebye: S = () =>
+  R(0,0,100,100,'#2b1408') + R(0,66,100,34,'#1a0d05') +
+  P('M50 12 L58 34 L70 24 L68 46 L82 44 L70 64 L50 72 L30 64 L18 44 L32 46 L30 24 L42 34 Z','#e8451c') +
+  P('M50 26 L56 40 L64 34 L62 50 L50 58 L38 50 L36 34 L44 40 Z','#f9b829') +
+  P('M50 38 L54 48 L50 54 L46 48 Z','#fff3b0') +
+  R(4,66,16,22,'#5a2a12') + P('M2 66 L12 56 L22 66 Z','#7a3c18') +
+  R(26,70,16,18,'#5a2a12') + P('M24 70 L34 60 L44 70 Z','#7a3c18') +
+  R(62,70,16,18,'#5a2a12') + P('M60 70 L70 60 L80 70 Z','#7a3c18') +
+  R(82,74,14,14,'#5a2a12') + P('M80 74 L89 65 L98 74 Z','#7a3c18') +
+  [12,28,44,60,76,92].map(x => C(x,64,1.5,'#f9b829')).join('');
+
+// 6 MELBOURNE — lemon yellow parliament + hemicycle
+export const melbourne: S = () =>
+  R(0,0,100,100,'#f5e071') + R(0,0,100,44,'#faeaa0') +
+  R(22,20,56,32,'#3f3a2e') + R(18,16,64,5,'#2c2820') +
+  P('M22 20 L50 8 L78 20 Z','#2c2820') +
+  [0,1,2,3,4,5,6].map(i => R(26+i*7.4,26,4,26,'#f5e071')).join('') +
+  C(50,50,17,'#2c2820') +
+  P('M50 50 L50 33 A17 17 0 0 1 66.5 53 Z','#c62b12') +
+  P('M50 50 L66.5 53 A17 17 0 0 1 40 63 Z','#1f5fa8') +
+  R(36,72,28,5,'#2c2820') + R(44,64,12,8,'#c62b12') +
+  [14,86].map(x => C(x,76,4,'#2c2820')).join('') + R(32,80,36,4,'#2c2820');
+
+// 7 KYIV — deep indigo skyline with domes, drones, beams, flashes
+export const kyiv: S = () =>
+  R(0,0,100,100,'#161c46') + [0,1,2].map(i => C(16+i*30,14+i*4,1,'#dfe6ff')).join('') +
+  L(28,54,8,4,'#9fb0e8',1.2,'opacity="0.5"') + L(62,52,96,8,'#9fb0e8',1.2,'opacity="0.5"') +
+  R(0,62,100,38,'#0c1030') +
+  [4,14,24,34,44,58,70,82,92].map((x,i) => R(x, 62-(8+(i%3)*7), 8, 8+(i%3)*7, '#1b2350')).join('') +
+  R(40,34,5,28,'#1b2350') + P('M42.5 34 L45 26 L47.5 34 Z','#2a3670') +
+  R(19,42,18,20,'#1b2350') + P('M19 42 Q28 30 37 42 Z','#2a3670') +
+  C(28,30,2.6,'#f2cf6b') + L(28,27,28,32.5,'#f2cf6b',1) + L(26.5,32,26.5,34,'#f2cf6b',1) + L(29.5,32,29.5,34,'#f2cf6b',1) +
+  R(68,44,20,18,'#1b2350') + P('M68 44 Q78 34 88 44 Z','#2a3670') + C(78,40,2.2,'#f2cf6b') +
+  R(49,74,2,10,'#1b2350') +
+  [[22,20,1],[54,26,1],[74,16,1]].map(([x,y],i) =>
+    `<g transform="translate(${x} ${y})">${R(-5,-1,10,2,'#0a0d22')}${R(-1,-3,2,6,'#0a0d22')}${C(-5,0,0.8,'#e05a3c')}${C(5,0,0.8,'#e05a3c')}</g>`).join('') +
+  C(90,30,2.2,'#ffd166') + C(90,30,5.5,'#ffd166','opacity="0.25"') +
+  C(12,42,2,'#ffd166') + C(12,42,5,'#ffd166','opacity="0.22"') +
+  R(0,96,100,4,'#0c1030');
+
+// 8 JERUSALEM — sky blue Knesset + rotation emblem
+export const jerusalem: S = () =>
+  R(0,0,100,100,'#63b6e8') + R(0,64,100,36,'#2f7fbe') +
+  R(14,40,50,24,'#f2f0e6') + R(12,36,54,5,'#d8d4c2') +
+  [0,1,2,3,4].map(i => R(18+i*9,46,5,18,'#c9c5b2')).join('') +
+  C(39,30,8,'#f2f0e6') + C(39,30,5,'#e8e4d4') +
+  P('M64 34 L74 26 L84 34 L84 64 L64 64 Z','#f2f0e6') + R(71,48,6,16,'#2f7fbe') +
+  C(84,32,9,'#ffffff','opacity="0.65"') +
+  P('M80 26 A9 9 0 0 1 91 36','none','stroke="#185a8c" stroke-width="2.4"') +
+  P('M88 33 L91.5 37 L86.5 37.5','#185a8c') +
+  L(0,72,100,72,'#1d5d8c',1,'opacity="0.4"');
+
+// 9 LOS ANGELES — coral sunset, cracked skyline, palm, seismograph
+export const la: S = () =>
+  R(0,0,100,62,'#e8557f') + R(0,0,100,30,'#b8305c') + C(24,44,13,'#fba94c') +
+  R(0,62,100,38,'#8c1f45') +
+  [46,56,64,74,84,92].map((x,i) => R(x, 62-(14+(i%3)*10), 7, 14+(i%3)*10, '#3d1030')).join('') +
+  P('M46 62 L52 46 L50 62','none') +
+  L(30,62,30,20,'#3d1030',2.4) + [0,1,2,3].map(i =>
+    P(`M30 ${22+i*4} Q${38} ${18+i*4} ${44} ${24+i*4} Q36 ${26+i*4} 30 ${22+i*4}`,'#3d1030')).join('') +
+  P('M0 74 L14 70 L20 78 L34 72 L46 82 L58 74 L72 84 L86 76 L100 82 L100 100 L0 100 Z','#5e1430') +
+  P('M46 82 L50 88 L48 94 L54 100','none','stroke="#2b0a18" stroke-width="2"') +
+  P('M0 92 L8 88 L14 92 L22 86 L30 93 L38 88 L46 94 L54 89 L62 95 L70 90 L78 96 L86 91 L94 97 L100 93','none','stroke="#f2cf6b" stroke-width="1.8"');
+
+// 10 KUNAR — olive school, crack, red cross
+export const kunar: S = () =>
+  R(0,0,100,100,'#7d8f52') + R(0,0,100,34,'#93a567') + R(0,72,100,28,'#5e6d3c') +
+  R(20,32,60,40,'#e8e2cc') + R(18,28,64,5,'#4a5530') +
+  [0,1,2,3,4].map(i => R(24+i*11,48,7,24,'#4a5530')).join('') +
+  P('M26 28 L50 16 L74 28 Z','#4a5530') +
+  P('M30 32 L38 44 L33 56 L42 68','none','stroke="#6d7b45" stroke-width="1.6"') +
+  P('M66 36 L60 48 L67 58','none','stroke="#6d7b45" stroke-width="1.6"') +
+  R(43,24,14,14,'#c0392b') + R(48,26,4,10,'#ffffff') + R(45.5,29,9,4,'#ffffff') +
+  [8,18,88].map((x,i) => P(`M${x} 72 L${x+5} 60 L${x+10} 72 Z`,'#4a5530')).join('') +
+  C(30,70,3,'#8b3a2a') + C(34,70,2.4,'#8b3a2a');
+
+// 11 PIURA — aqua flood, homes, boat
+export const piura: S = () =>
+  R(0,0,100,100,'#1a7fa8') + R(0,0,100,30,'#3fa8cc') +
+  [0,1,2,3,4,5,6,7].map(i => R(i*13,8+((i%3)*4),9,2,'#bfe6f2')).join('') +
+  R(0,46,100,54,'#0e6b90') +
+  R(8,34,26,22,'#f0e4c8') + P('M6 34 L21 22 L36 34 Z','#a8442a') + R(14,42,6,8,'#5a4a30') +
+  R(64,40,26,18,'#f0e4c8') + P('M62 40 L77 28 L92 40 Z','#a8442a') + R(72,46,6,6,'#5a4a30') +
+  R(40,44,18,12,'#e0d2b4') + R(46,46,5,5,'#5a4a30') +
+  L(0,58,100,58,'#8fd6ea',1.4,'opacity="0.6"') +
+  P('M28 74 L64 74 L58 84 L34 84 Z','#8c3a1e') + L(46,74,46,64,'#8c3a1e',1.6) + P('M46 64 L56 70 L46 72 Z','#f2cf6b') +
+  P('M4 90 Q10 86 16 90 T28 90 T40 90','none','stroke="#bfe6f2" stroke-width="1.4"') +
+  P('M60 92 Q66 88 72 92 T84 92','none','stroke="#bfe6f2" stroke-width="1.4"');
+
+// 12 BERN — crimson flag + 4 checked ballots
+export const bern: S = () =>
+  R(0,0,100,100,'#c8102e') + R(0,0,100,100,'#a50c25','opacity="0.35"') +
+  R(14,10,32,26,'#c8102e') + R(14,10,32,26,'none','stroke="#ffffff" stroke-width="1.6"') +
+  R(27,14,6,18,'#ffffff') + R(21,20,18,6,'#ffffff') +
+  [[54,8],[74,8],[54,38],[74,38]].map(([x,y],i) =>
+    `<g><rect x="${x}" y="${y}" width="18" height="24" fill="#fbf7ee"/>` +
+    `<rect x="${x}" y="${y}" width="18" height="4" fill="#8c1d2b"/>` +
+    `<path d="M${x+3} ${y+13} L${x+7} ${y+18} L${x+14} ${y+9}" fill="none" stroke="#1f7a3d" stroke-width="2.4"/></g>`).join('') +
+  R(0,70,100,30,'#7a0a1c') + R(0,70,100,1.6,'#f6e6c8') +
+  C(50,84,8,'#f6e6c8') + C(50,84,4,'#c8102e');
+
+// 13 KAMCHATKA — violet volcano cone, ash plume, wave, seismograph
+export const kamchatka: S = () =>
+  R(0,0,100,54,'#8f7fd4') + R(0,0,100,26,'#b3a6e8') +
+  P('M14 62 L38 24 L50 34 L60 18 L86 62 Z','#5b4a9e') +
+  P('M38 24 L50 34 L44 40 L36 32 Z','#7a68c4') +
+  P('M60 18 L50 34 L58 36 Z','#7a68c4') +
+  P('M44 22 Q40 10 48 4 Q54 12 52 22 Z','#dcd4f2') +
+  P('M50 20 Q52 8 62 6 Q58 16 56 24 Z','#c9bfea') +
+  P('M56 24 Q64 16 72 20 Q64 26 58 30 Z','#c9bfea') +
+  [[40,14],[46,10],[54,8],[62,12]].map(([x,y]) => C(x,y,1.4,'#f2eefa')).join('') +
+  R(0,62,100,38,'#3f3378') +
+  P('M0 84 Q10 74 20 84 T40 84 T60 84 T80 84 T100 84 L100 100 L0 100 Z','#2b2258') +
+  P('M0 88 Q10 80 20 88 T40 88 T60 88 T80 88 T100 88','none','stroke="#bdb2ec" stroke-width="1.6"') +
+  R(0,62,100,2,'#cfc6f0') +
+  P('M2 70 L8 66 L12 74 L18 68 L24 76 L30 70 L36 78 L42 72 L48 80 L54 74 L60 82','none','stroke="#f2d06b" stroke-width="1.8"') +
+  C(88,70,2,'#f2d06b') + L(88,68,88,72,'#f2d06b',0.8);
+
+// 14 BOLOGNA — royal blue court, Spain + Italy flags
+export const bologna: S = () =>
+  R(0,0,100,100,'#1b4fa8') + R(0,0,100,100,'#16408c','opacity="0.5"') +
+  R(6,8,88,62,'#2b6fd0') + R(6,8,88,62,'none','stroke="#ffffff" stroke-width="1.6"') +
+  L(6,39,94,39,'#ffffff',2) + L(50,8,50,39,'#ffffff',1.2) +
+  L(34,29,50,12,'#ffffff',1.2) + L(50,29,66,12,'#ffffff',1.2) +
+  C(50,52,4,'#f2d06b') + P('M50 56 L50 60','none','stroke="#f2d06b" stroke-width="1.2"') +
+  R(14,74,30,18,'#c8102e') + R(14,79,30,8,'#f2c945') +
+  R(56,74,30,18,'#008c45') + R(56,74,10,18,'#ffffff') + R(66,74,10,18,'#c8102e') +
+  P('M26 66 A6 6 0 0 1 38 66','none','stroke="#f2d06b" stroke-width="2.2"') +
+  C(26,68,2,'#f2d06b') + C(38,68,2,'#f2d06b') +
+  P('M68 66 A6 6 0 0 1 80 66','none','stroke="#f2d06b" stroke-width="2.2"');
+
+export const SCENES: Record<string, S> = { spain, taiwan, hormuz, tbilisi, moebye, melbourne, kyiv, jerusalem, la, kunar, piura, bern, kamchatka, bologna };

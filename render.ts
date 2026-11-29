@@ -1,83 +1,69 @@
-import {writeFileSync,readFileSync,statSync} from 'node:fs';
-import {execFileSync} from 'node:child_process';
-import {resolve} from 'node:path';
-import {deflateSync,inflateSync} from 'node:zlib';
-import {buildPage} from './render-page.ts';
+import { writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { pageHtml } from './render-page.ts';
 
-const SHELL='/home/hatch/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell';
+const CHROME = '/home/hatch/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell';
+const mode = process.argv[2] || 'shot';
+const OUT = resolve(process.cwd(), 'entry.png');
+const PAGE = resolve(process.cwd(), 'page.html');
 
-const html=buildPage();
-writeFileSync('page.html',html,'utf8');
-console.log('page.html bytes',Buffer.byteLength(html));
+// markers built at runtime so the literal never appears inside the script source
+const MEASURE = `<script>
+function lines(el){const cs=getComputedStyle(el);const lh=parseFloat(cs.lineHeight)||parseFloat(cs.fontSize)*1.1;return Math.round(el.getBoundingClientRect().height/lh*10)/10;}
+const rect=(sel)=>{const e=document.querySelector(sel);if(!e)return null;const r=e.getBoundingClientRect();return {h:+r.height.toFixed(1),top:+r.top.toFixed(1),bot:+r.bottom.toFixed(1),w:+r.width.toFixed(1)};};
+const r2=(e)=>{const r=e.getBoundingClientRect();return {x:+r.left.toFixed(1),y:+r.top.toFixed(1),w:+r.width.toFixed(1),h:+r.height.toFixed(1)};};
+function textFill(el){const n=el.firstChild;if(!n)return 0;const rng=document.createRange();rng.selectNodeContents(el);const rs=[...rng.getClientRects()].filter(r=>r.width>1);if(!rs.length)return 0;return +(Math.max(...rs.map(r=>r.width))/el.getBoundingClientRect().width*100).toFixed(0);}
+window.addEventListener('load',()=>{
+ const hl=[...document.querySelectorAll('.hc .hl')].map((e,i)=>({i:i+1,lines:lines(e),h:+e.getBoundingClientRect().height.toFixed(1),fill:textFill(e),fs:getComputedStyle(e).fontSize,ff:getComputedStyle(e).fontFamily.split(',')[0]}));
+ const gh=[...document.querySelectorAll('.gc .hl')].map((e,i)=>({i:i+5,lines:lines(e),h:+e.getBoundingClientRect().height.toFixed(1),fs:getComputedStyle(e).fontSize,fw:getComputedStyle(e).fontWeight,fill:textFill(e)}));
+ const gb=[...document.querySelectorAll('.gc .body')].map((e,i)=>({i:i+5,lines:lines(e),fs:getComputedStyle(e).fontSize,over:e.scrollHeight-e.clientHeight,ch:e.clientHeight,sh:e.scrollHeight,mh:getComputedStyle(e).maxHeight,y:e.getBoundingClientRect().height}));
+ const di=[...document.querySelectorAll('.ditem')].map((e,i)=>({n:e.querySelector('.dn').textContent,xo:e.scrollWidth-e.clientWidth,sw:e.scrollWidth,cw:e.clientWidth,over:e.scrollHeight-e.clientHeight,h:+e.getBoundingClientRect().height.toFixed(1),fs:getComputedStyle(e).fontSize,t:(e.textContent||'').slice(0,40)}));
+ const arts={hero:[...document.querySelectorAll('.hc .art')].map(r2),grid:[...document.querySelectorAll('.gc .art')].map(r2)};
+ const topEl=document.querySelector('.top').firstElementChild, topEl2=document.querySelector('.top').lastElementChild;
+ const deck=document.querySelector('.deck');
+ const overflow={topL:topEl.scrollWidth-topEl.clientWidth,topR:topEl2.scrollWidth-topEl2.clientWidth,deck:deck.scrollWidth-deck.clientWidth};
+ const secs={};
+ ['.top','.date','.deck','.strip','.heroes','.strip2','.utc','.grid','.dhead','.dcols','.map','.dc','.footer'].forEach(s=>secs[s]=rect(s));
+ const res={scrollH:document.documentElement.scrollHeight,bodyH:document.body.scrollHeight,hl,gh,gb,di,arts,overflow,secs,
+   map:{w:+document.querySelector('.map svg').getBoundingClientRect().width.toFixed(1),h:+document.querySelector('.map svg').getBoundingClientRect().height.toFixed(1)},
+   dc:getComputedStyle(document.querySelector('.dc')).fontSize,dateFS:getComputedStyle(document.querySelector('.date')).fontSize,
+   colors:[...document.querySelectorAll('.ditem')].slice(0,2).map(e=>({body:getComputedStyle(e).color,n:getComputedStyle(e.querySelector('.dn')).color,src:getComputedStyle(e.querySelector('.ds')).color,nfs:getComputedStyle(e.querySelector('.dn')).fontSize,nfw:getComputedStyle(e.querySelector('.dn')).fontWeight})),
+   footerBottom:+document.querySelector('.footer').getBoundingClientRect().bottom.toFixed(1),
+   statH:+document.querySelector('.strip').getBoundingClientRect().height.toFixed(1),
+   heroArtH:+document.querySelector('.hc .art').getBoundingClientRect().height.toFixed(1),
+   gridArtH:+document.querySelector('.gc .art').getBoundingClientRect().height.toFixed(1)};
+ const p=document.createElement('pre');p.id='MZ';p.textContent='['+'MZ'+']'+JSON.stringify(res)+'['+'/MZ'+']';document.body.appendChild(p);
+});
+</script>`;
 
-const url='file://'+resolve('page.html');
-execFileSync(SHELL,[
-  '--no-sandbox','--disable-gpu','--hide-scrollbars','--disable-lcd-text',
-  '--force-color-profile=srgb',
-  '--window-size=1024,1024','--force-device-scale-factor=1',
-  '--screenshot=entry.png',url
-],{stdio:['ignore','ignore','ignore'],timeout:60000});
-console.log('raw entry.png bytes',statSync('entry.png').size);
+let html = pageHtml();
+if (mode === 'measure') html = html.replace('</body>', MEASURE + '</body>');
+writeFileSync(PAGE, html);
 
-/* ---- deterministic truecolour (RGB, colour_type 2) re-encode ----
-   no ancillary chunks; five fixed filter strategies plus min-sum
-   adaptive, deflate level 9 / memLevel 9; smallest result wins. */
-const CRC=(()=>{const t=new Int32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;t[n]=c;}return t;})();
-const crc32=(b:Buffer)=>{let c=~0;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&0xff]^(c>>>8);return (~c)>>>0;};
-const chunk=(type:string,data:Buffer)=>{const len=Buffer.alloc(4);len.writeUInt32BE(data.length);const td=Buffer.concat([Buffer.from(type,'ascii'),data]);const crc=Buffer.alloc(4);crc.writeUInt32BE(crc32(td));return Buffer.concat([len,td,crc]);};
-
-const raw=readFileSync('entry.png');
-if(raw.readUInt32BE(0)!==0x89504e47)throw new Error('not a png');
-let off=8; let ihdr:Buffer|null=null; const idat:Buffer[]=[];
-while(off<raw.length){
-  const len=raw.readUInt32BE(off); const type=raw.toString('ascii',off+4,off+8);
-  const data=raw.subarray(off+8,off+8+len);
-  if(type==='IHDR')ihdr=Buffer.from(data);
-  else if(type==='IDAT')idat.push(Buffer.from(data));
-  off+=12+len;
+if (mode === 'measure') {
+  const r = spawnSync(CHROME, ['--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--window-size=1024,1024',
+    '--force-device-scale-factor=1', '--virtual-time-budget=4000', '--run-all-compositor-stages-before-draw',
+    '--dump-dom', 'file://' + PAGE], { encoding: 'utf8', timeout: 180000 });
+  const s = r.stdout || '';
+  const m = s.match(/\[MZ\]([\s\S]*?)\[\/MZ\]/);
+  if (!m) { console.error('MEASURE FAILED status=' + r.status, (r.stderr || '').slice(0, 500)); process.exit(1); }
+  const j = JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+  writeFileSync(resolve(process.cwd(), 'measurements.json'), JSON.stringify(j, null, 1));
+  console.log('scrollH', j.scrollH, 'footerBottom', j.footerBottom, 'mapH', j.map.h, 'dateFS', j.dateFS, 'dcFS', j.dc, 'statH', j.statH, 'heroArt', j.heroArtH, 'gridArt', j.gridArtH);
+  console.log('SECTIONS', Object.entries(j.secs).map(([k, v]) => `${k}=${v.h}`).join(' '));
+  console.log('OVERFLOW', JSON.stringify(j.overflow));
+  console.log('HERO hl', j.hl.map((x) => `${x.i}:${x.lines}L ${x.h}px ${x.fs} fill${x.fill}%`).join(' | '));
+  console.log('GRID hl', j.gh.map((x) => `${x.i}:${x.lines}L ${x.h}px ${x.fs}/${x.fw} fill${x.fill}%`).join(' | '));
+  console.log('GRID body', j.gb.map((x) => `${x.i}:${x.lines}L ${x.fs} ch${x.ch} sh${x.sh} mh${x.mh} y${x.y}${x.over > 0 ? ' OVER+' + x.over : ''}`).join(' | '));
+  console.log('DIGEST', j.di.map((x) => `${x.n}:${x.fs}ov${x.over}`).join(' '));
+  console.log('DIGEST colors', JSON.stringify(j.colors[0]));
+} else {
+  const r = spawnSync(CHROME, ['--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--disable-lcd-text',
+    '--window-size=1024,1024', '--force-device-scale-factor=1', '--virtual-time-budget=6000',
+    '--run-all-compositor-stages-before-draw', '--screenshot=' + OUT, 'file://' + PAGE], { encoding: 'utf8', timeout: 180000 });
+  console.log('chrome status', r.status, (r.stderr || '').split('\n').filter(l => l.includes('written')).join(' | '));
+  const opt = spawnSync('python3', [resolve(process.cwd(), 'pngopt.py'), OUT, OUT], { encoding: 'utf8', timeout: 180000 });
+  console.log('pngopt status', opt.status, (opt.stdout || '').trim(), (opt.stderr || '').trim().slice(0, 300));
+  console.log('wrote', OUT);
 }
-if(!ihdr)throw new Error('no IHDR');
-const W=ihdr.readUInt32BE(0),H=ihdr.readUInt32BE(4),depth=ihdr[8],ct=ihdr[9];
-if(depth!==8||ct!==2)throw new Error('expected 8-bit RGB, got depth='+depth+' color_type='+ct);
-const bpp=3,stride=W*bpp;
-const inf=inflateSync(Buffer.concat(idat));
-const px=Buffer.alloc(H*stride);
-let p=0;
-for(let y=0;y<H;y++){
-  const f=inf[p++]; const rs=y*stride, pr=(y-1)*stride;
-  for(let x=0;x<stride;x++){
-    const rv=inf[p+x];
-    const a=x>=bpp?px[rs+x-bpp]:0, b=y>0?px[pr+x]:0, c=(x>=bpp&&y>0)?px[pr+x-bpp]:0;
-    let v=rv;
-    if(f===1)v=rv+a; else if(f===2)v=rv+b; else if(f===3)v=rv+((a+b)>>1);
-    else if(f===4){const pp=a+b-c,pa=Math.abs(pp-a),pb=Math.abs(pp-b),pc=Math.abs(pp-c);v=rv+(pa<=pb&&pa<=pc?a:pb<=pc?b:c);}
-    else if(f!==0)throw new Error('bad filter '+f);
-    px[rs+x]=v&0xff;
-  }
-  p+=stride;
-}
-const residual=(f:number,y:number,x:number)=>{ // filtered byte for pixel row y, offset x
-  const rs=y*stride, pr=(y-1)*stride;
-  const cur=px[rs+x];
-  const a=x>=bpp?px[rs+x-bpp]:0, b=y>0?px[pr+x]:0, c=(x>=bpp&&y>0)?px[pr+x-bpp]:0;
-  let v=cur;
-  if(f===1)v=cur-a; else if(f===2)v=cur-b; else if(f===3)v=cur-((a+b)>>1);
-  else if(f===4){const pp=a+b-c,pa=Math.abs(pp-a),pb=Math.abs(pp-b),pc=Math.abs(pp-c);v=cur-(pa<=pb&&pa<=pc?a:pb<=pc?b:c);}
-  return v&0xff;
-};
-const uniform=(f:number)=>{const buf=Buffer.alloc(H*(stride+1));for(let y=0;y<H;y++){const o=y*(stride+1);buf[o]=f;for(let x=0;x<stride;x++)buf[o+1+x]=residual(f,y,x);}return buf;};
-const adaptive=()=>{const buf=Buffer.alloc(H*(stride+1));for(let y=0;y<H;y++){let best=0,bs=Infinity,bb:Buffer|null=null;for(let f=0;f<5;f++){const b=Buffer.alloc(stride);let s=0;for(let x=0;x<stride;x++){const v=residual(f,y,x);b[x]=v;s+=v<128?v:256-v;}if(s<bs){bs=s;best=f;bb=b;}}const o=y*(stride+1);buf[o]=best;bb!.copy(buf,o+1);}return buf;};
-
-const candidates:Buffer[]=[];
-for(let f=0;f<5;f++)candidates.push(uniform(f));
-candidates.push(adaptive());
-let best:Buffer|null=null;
-for(const c of candidates){const z=deflateSync(c,{level:9,memLevel:9});if(!best||z.length<best.length)best=z;}
-const png=Buffer.concat([
-  Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),
-  chunk('IHDR',ihdr),
-  chunk('IDAT',best!),
-  chunk('IEND',Buffer.alloc(0))
-]);
-writeFileSync('entry.png',png);
-console.log('entry.png bytes',statSync('entry.png').size);
