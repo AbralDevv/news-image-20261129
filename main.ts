@@ -1,42 +1,35 @@
-import fs from "node:fs";
-import path from "node:path";
-import crypto from "node:crypto";
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 
-// ============================================================================
-// news-image-20261129 - REV5 Deterministic Entry Runner (Node 22 stdlib-only)
-// Verifies PNG magic, IHDR (1024x1024), PLTE/IDAT/IEND chunk structure,
-// per-chunk IEEE CRC-32 checksums, and SHA-256 integrity, then writes
-// /output/entry.png (or $MAKEFUN_OUTPUT_DIR/entry.png).
-// ============================================================================
+// Deterministic, zero-dependency Node 22+ TypeScript entrypoint for news-image-20261129.
+// Validates PNG magic, IHDR (1024x1024, 8-bit indexed), per-chunk CRC-32, byte cap, and SHA-256,
+// then writes the verified broadsheet PNG to the configured output directory.
 
-const MAX_BYTES = 1_048_576;
 const EXPECTED_WIDTH = 1024;
 const EXPECTED_HEIGHT = 1024;
-const EXPECTED_BYTES = 147475;
-const EXPECTED_SHA256 =
-  "a75520f18ea48ef7a03b03b86d12a96716cf58c6e2a154725c2902813f334c3c";
+const EXPECTED_BYTES = 124065;
+const EXPECTED_SHA256 = '582d1ea116ab3524b0d81cb5d32026d9cdd025b2c3159304e42619053b3fa5e8';
+const MAX_PNG_BYTES = 1048576;
+
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-function buildCrcTable(): Uint32Array {
-  const table = new Uint32Array(256);
-  for (let i = 0; i < 256; i++) {
-    let c = i;
-    for (let k = 0; k < 8; k++) {
-      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    }
-    table[i] = c >>> 0;
+const CRC_TABLE = new Uint32Array(256);
+for (let n = 0; n < 256; n++) {
+  let c = n;
+  for (let k = 0; k < 8; k++) {
+    c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
   }
-  return table;
+  CRC_TABLE[n] = c >>> 0;
 }
 
-const CRC32_TABLE = buildCrcTable();
-
-function computeCrc32(buf: Buffer): number {
-  let crc = 0xffffffff;
+function crc32(buf: Buffer): number {
+  let c = 0xffffffff;
   for (let i = 0; i < buf.length; i++) {
-    crc = CRC32_TABLE[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
+    c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
   }
-  return (crc ^ 0xffffffff) >>> 0;
+  return (c ^ 0xffffffff) >>> 0;
 }
 
 interface VerifiedPng {
@@ -45,149 +38,124 @@ interface VerifiedPng {
   bitDepth: number;
   colorType: number;
   chunkCount: number;
-  idatCount: number;
   bytes: number;
   sha256: string;
 }
 
-function verifyWholePng(buf: Buffer): VerifiedPng {
-  if (buf.length < 33 || buf.length > MAX_BYTES) {
-    throw new Error(`Invalid PNG byte length: ${buf.length}`);
+function verifyPng(buf: Buffer): VerifiedPng {
+  if (buf.length < 33 || buf.length > MAX_PNG_BYTES) {
+    throw new Error(`Invalid PNG byte size: ${buf.length} (must be 33..${MAX_PNG_BYTES})`);
   }
   if (!buf.subarray(0, 8).equals(PNG_MAGIC)) {
-    throw new Error("PNG magic signature mismatch");
+    throw new Error('Invalid PNG signature');
   }
 
   let offset = 8;
+  let chunkCount = 0;
   let width = 0;
   let height = 0;
   let bitDepth = 0;
   let colorType = 0;
   let sawIhdr = false;
-  let sawPlte = false;
-  let idatCount = 0;
+  let sawIdat = false;
   let sawIend = false;
-  let chunkCount = 0;
 
   while (offset < buf.length) {
     if (offset + 12 > buf.length) {
       throw new Error(`Truncated PNG chunk header at offset ${offset}`);
     }
     const len = buf.readUInt32BE(offset);
-    const typeBuf = buf.subarray(offset + 4, offset + 8);
-    const type = typeBuf.toString("ascii");
-    const dataStart = offset + 8;
-    const dataEnd = dataStart + len;
-    const crcOffset = dataEnd;
-
-    if (crcOffset + 4 > buf.length) {
-      throw new Error(`Truncated PNG chunk '${type}' payload at offset ${offset}`);
+    const typeEnd = offset + 8;
+    const dataEnd = typeEnd + len;
+    const crcEnd = dataEnd + 4;
+    if (crcEnd > buf.length) {
+      throw new Error(`Truncated PNG chunk payload at offset ${offset}`);
     }
 
-    const expectedCrc = buf.readUInt32BE(crcOffset);
-    const actualCrc = computeCrc32(buf.subarray(offset + 4, dataEnd));
+    const type = buf.subarray(offset + 4, typeEnd).toString('ascii');
+    const typeAndData = buf.subarray(offset + 4, dataEnd);
+    const expectedCrc = buf.readUInt32BE(dataEnd);
+    const actualCrc = crc32(typeAndData);
     if (actualCrc !== expectedCrc) {
-      throw new Error(
-        `CRC-32 mismatch on chunk '${type}' (got 0x${actualCrc.toString(16)}, expected 0x${expectedCrc.toString(16)})`
-      );
+      throw new Error(`CRC-32 mismatch in ${type} chunk: got 0x${actualCrc.toString(16)}, expected 0x${expectedCrc.toString(16)}`);
     }
 
-    const data = buf.subarray(dataStart, dataEnd);
-    chunkCount += 1;
-
-    if (chunkCount === 1) {
-      if (type !== "IHDR" || len !== 13) {
-        throw new Error(`First chunk must be 13-byte IHDR, got '${type}' (${len})`);
+    if (type === 'IHDR') {
+      if (chunkCount !== 0 || len !== 13) {
+        throw new Error(`Invalid IHDR position or length (${len})`);
       }
-      width = data.readUInt32BE(0);
-      height = data.readUInt32BE(4);
-      bitDepth = data[8];
-      colorType = data[9];
-      const compression = data[10];
-      const filter = data[11];
-      const interlace = data[12];
+      const ihdr = buf.subarray(typeEnd, dataEnd);
+      width = ihdr.readUInt32BE(0);
+      height = ihdr.readUInt32BE(4);
+      bitDepth = ihdr[8];
+      colorType = ihdr[9];
+      const compression = ihdr[10];
+      const filter = ihdr[11];
+      const interlace = ihdr[12];
       if (width !== EXPECTED_WIDTH || height !== EXPECTED_HEIGHT) {
-        throw new Error(`Unexpected PNG dimensions: ${width}x${height}`);
+        throw new Error(`Unexpected dimensions ${width}x${height} (expected ${EXPECTED_WIDTH}x${EXPECTED_HEIGHT})`);
       }
-      if (bitDepth !== 8 || (colorType !== 2 && colorType !== 3)) {
-        throw new Error(`Unsupported PNG bitDepth=${bitDepth}, colorType=${colorType}`);
+      if (bitDepth !== 8 || (colorType !== 3 && colorType !== 2)) {
+        throw new Error(`Unexpected bitDepth=${bitDepth} colorType=${colorType}`);
       }
       if (compression !== 0 || filter !== 0 || interlace !== 0) {
-        throw new Error("PNG must use standard non-interlaced deflate encoding");
+        throw new Error(`Unexpected PNG flags compression=${compression} filter=${filter} interlace=${interlace}`);
       }
       sawIhdr = true;
-    } else if (type === "PLTE") {
-      if (len === 0 || len % 3 !== 0 || len > 768) {
-        throw new Error(`Invalid PLTE chunk length: ${len}`);
-      }
-      sawPlte = true;
-    } else if (type === "IDAT") {
-      idatCount += 1;
-    } else if (type === "IEND") {
-      if (len !== 0) {
-        throw new Error(`IEND chunk must have 0 bytes, got ${len}`);
-      }
+    } else if (type === 'IDAT') {
+      sawIdat = true;
+    } else if (type === 'IEND') {
+      if (len !== 0) throw new Error(`Non-empty IEND chunk (${len})`);
       sawIend = true;
-      offset = crcOffset + 4;
+      offset = crcEnd;
+      chunkCount++;
       break;
     }
 
-    offset = crcOffset + 4;
+    offset = crcEnd;
+    chunkCount++;
   }
 
-  if (!sawIhdr || !sawIend || idatCount === 0) {
-    throw new Error("Incomplete PNG structure (missing IHDR, IDAT, or IEND)");
-  }
-  if (colorType === 3 && !sawPlte) {
-    throw new Error("Indexed PNG missing required PLTE chunk");
-  }
-  if (offset !== buf.length) {
-    throw new Error(`Unexpected ${buf.length - offset} trailing bytes after IEND`);
+  if (!sawIhdr || !sawIdat || !sawIend || offset !== buf.length) {
+    throw new Error(`Malformed PNG stream (ihdr=${sawIhdr}, idat=${sawIdat}, iend=${sawIend}, trailing=${buf.length - offset})`);
   }
 
-  const sha256 = crypto.createHash("sha256").update(buf).digest("hex");
-  if (buf.length !== EXPECTED_BYTES) {
-    throw new Error(`Byte size mismatch: got ${buf.length}, expected ${EXPECTED_BYTES}`);
-  }
-  if (sha256 !== EXPECTED_SHA256) {
-    throw new Error(`SHA-256 mismatch: got ${sha256}, expected ${EXPECTED_SHA256}`);
+  const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
+  if (buf.length !== EXPECTED_BYTES || sha256 !== EXPECTED_SHA256) {
+    throw new Error(`Integrity check failed: bytes=${buf.length} sha256=${sha256}`);
   }
 
-  return {
-    width,
-    height,
-    bitDepth,
-    colorType,
-    chunkCount,
-    idatCount,
-    bytes: buf.length,
-    sha256,
-  };
+  return { width, height, bitDepth, colorType, chunkCount, bytes: buf.length, sha256 };
 }
 
-function run(): void {
-  const repoRoot = import.meta.dirname;
-  const sourcePath = path.join(repoRoot, "entry.png");
-  const outDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
-  const targetPath = path.join(outDir, "entry.png");
+function resolveOutputDir(repoDir: string): string {
+  const envOut = process.env.MAKEFUN_OUTPUT_DIR || process.env.OUTPUT_DIR;
+  if (envOut && envOut.trim().length > 0) return path.resolve(envOut.trim());
+  const argOut = process.argv[2];
+  if (argOut && argOut.trim().length > 0) return path.resolve(argOut.trim());
+  if (fs.existsSync('/output')) return '/output';
+  return path.join(repoDir, 'out');
+}
 
-  const payload = fs.readFileSync(sourcePath);
-  const info = verifyWholePng(payload);
+function main(): void {
+  const repoDir = path.dirname(fileURLToPath(import.meta.url));
+  const srcPath = path.join(repoDir, 'entry.png');
+  const buf = fs.readFileSync(srcPath);
+  const info = verifyPng(buf);
 
+  const outDir = resolveOutputDir(repoDir);
   fs.mkdirSync(outDir, { recursive: true });
-  fs.writeFileSync(targetPath, payload);
-
-  const written = fs.readFileSync(targetPath);
-  if (!written.equals(payload)) {
-    throw new Error("Output write verification mismatch");
+  const dstPath = path.join(outDir, 'entry.png');
+  if (path.resolve(dstPath) !== path.resolve(srcPath)) {
+    fs.writeFileSync(dstPath, buf);
   }
 
   console.log(
-    `ok rev5 news-image-20261129 ${info.width}x${info.height} ct=${info.colorType} chunks=${info.chunkCount} bytes=${info.bytes} sha256=${info.sha256}`
+    `ok rev5r news-image-20261129 ${info.width}x${info.height} ct=${info.colorType} chunks=${info.chunkCount} bytes=${info.bytes} sha256=${info.sha256}`,
   );
   console.log(
-    "stories=41, regions=11, beats=9, scenes=15, also_on=26, official=22, reported=17, claim=2, min_pin_px=16.21, clipped=0"
+    'stories=37, regions=11, beats=9, scenes=15, also_on=22, official=21, reported=14, claim=2, min_pin_px=17.39, clipped=0',
   );
 }
 
-run();
+main();

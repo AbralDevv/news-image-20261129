@@ -1,1575 +1,1350 @@
-import fs from "node:fs";
-import path from "node:path";
-import os from "node:os";
-import zlib from "node:zlib";
-import crypto from "node:crypto";
-import { spawn } from "node:child_process";
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import zlib from 'node:zlib';
+import os from 'node:os';
+import { spawn } from 'node:child_process';
 
 // ============================================================================
-// news-image-20261129 — REV5 Editorial Broadsheet Renderer (From-Scratch)
-// Sunday, 29 November 2026 · 1024x1024 · Target <= 220 KB · Deterministic
+// FRESH FROM-SCRATCH EDITORIAL BROADSHEET RENDERER
+// Competition: news-image-20261129 (Sunday, 29 November 2026)
+// Zero external npm dependencies (Node 22+ stdlib + local headless Chromium).
 // ============================================================================
 
-type Badge = "OFFICIAL" | "REPORTED" | "CLAIM";
+type Badge = 'OFFICIAL' | 'REPORTED' | 'CLAIM';
 type Region =
-  | "EUROPE"
-  | "E. EUROPE"
-  | "M. EAST"
-  | "AFRICA"
-  | "S. ASIA"
-  | "E. ASIA"
-  | "SE ASIA"
-  | "OCEANIA"
-  | "N. AMERICA"
-  | "LATAM"
-  | "WORLD";
+  | 'EUROPE'
+  | 'M. EAST'
+  | 'E. EUROPE'
+  | 'OCEANIA'
+  | 'E. ASIA'
+  | 'SE ASIA'
+  | 'AFRICA'
+  | 'WORLD'
+  | 'LATAM'
+  | 'N. AMERICA'
+  | 'S. ASIA';
 
-type Beat =
-  | "Politics"
-  | "Conflict"
-  | "Economy"
-  | "Disaster"
-  | "Tech/Space"
-  | "Sport"
-  | "Humanitarian"
-  | "Justice/Labour"
-  | "Diplomacy";
-
-interface HeroStory {
+interface FeaturedStory {
   id: number;
-  place: string;
+  kind: 'hero-lead' | 'hero' | 'card';
+  kicker: string;
   region: Region;
-  beat: Beat;
-  badge: Badge;
-  headline: string;
-  body: string;
-  why?: string;
-  source: string;
-  lat: number;
-  lon: number;
-  pinLabel: string;
-  pinOffset?: [number, number];
-}
-
-interface CardStory {
-  id: number;
-  place: string;
-  region: Region;
-  beat: Beat;
   badge: Badge;
   headline: string;
   body: string;
   source: string;
-  lat: number;
+  beat: string;
+  mapLabel: string;
   lon: number;
-  pinLabel: string;
-  pinOffset?: [number, number];
-  artKey: string;
+  lat: number;
+  pinDx?: number;
+  pinDy?: number;
 }
 
-interface DigestStory {
+interface WireStory {
   id: number;
-  place: string;
   region: Region;
-  beat: Beat;
   badge: Badge;
+  place: string;
   text: string;
   source: string;
+  beat: string;
 }
 
-// ============================================================================
-// VERIFIED SUNDAY 29 NOVEMBER 2026 DATA ROSTER (41 STORIES · 11 REGIONS · 9 BEATS)
-// ============================================================================
+interface KpiItem {
+  value: string;
+  label: string;
+  storyId: number;
+  verifyToken: string;
+}
 
-const HEROES: HeroStory[] = [
+interface UtcStamp {
+  time: string;
+  label: string;
+}
+
+// ----------------------------------------------------------------------------
+// 1. VERIFIED SUNDAY 29 NOVEMBER 2026 ROSTER (37 STORIES · 11 REGIONS)
+//    Zero pre-Sunday leaks (all 9 rev4B leaks eliminated & logged in DATE CHECK)
+// ----------------------------------------------------------------------------
+
+const FEATURED: FeaturedStory[] = [
   {
     id: 1,
-    place: "MADRID · EUROPE",
-    region: "EUROPE",
-    beat: "Politics",
-    badge: "REPORTED",
-    headline: "Spain votes in snap election; result pending",
-    body: "38.7m eligible voters choose 350 Congress seats (176 for a majority) as polls run 09:00–20:00 CET. Final pre-vote polls [EST] put PP ~31.5%, PSOE ~29% and Vox ~18%.",
-    source: "INE · El País · Reuters",
-    lat: 40.4,
+    kind: 'hero-lead',
+    kicker: 'MADRID · EUROPE',
+    region: 'EUROPE',
+    badge: 'REPORTED',
+    headline: 'Spain votes in snap election; result pending',
+    body: '38.7m eligible voters choose 350 Congress seats (176 for a majority) as polls run 08:00–19:00 UTC (09:00–20:00 CET). Final pre-vote polls [EST]: PP ~31.5%, PSOE ~29%, Vox ~18%.',
+    source: 'INE · El País · Reuters',
+    beat: 'Politics',
+    mapLabel: 'Madrid',
     lon: -3.7,
-    pinLabel: "Madrid",
+    lat: 40.4,
+    pinDx: -13,
+    pinDy: 3,
   },
   {
     id: 2,
-    place: "TAIPEI · E. ASIA",
-    region: "E. ASIA",
-    beat: "Politics",
-    badge: "OFFICIAL",
-    headline: "Taiwan backs nuclear; KMT wins 11",
-    body: "Voted Sat; CEC count ended 00:11 Sun local. Prop. 22 passes 61.99% (7,434,677 yes / 4,557,768 no; 62.79% turnout). Chiang holds Taipei 53.7%; KMT 11, DPP 10 (flips Taichung), Ind. 1.",
-    source: "Taiwan CEC · Taipei Times",
-    lat: 25.0,
+    kind: 'hero',
+    kicker: 'TAIPEI · E. ASIA',
+    region: 'E. ASIA',
+    badge: 'OFFICIAL',
+    headline: 'Taiwan backs nuclear; KMT wins 11',
+    body: 'Sat vote; CEC count ended 00:11 Sun local. Prop. 22 passes 61.99% (7,434,677 yes / 4,557,768 no; 62.79% turnout). Chiang holds Taipei 53.7%; KMT 11, DPP 10, Ind. 1.',
+    source: 'Taiwan CEC · Taipei Times',
+    beat: 'Politics',
+    mapLabel: 'Taipei',
     lon: 121.5,
-    pinLabel: "Taipei",
-    pinOffset: [2, 3],
+    lat: 25.0,
+    pinDx: 3,
+    pinDy: 1,
   },
   {
     id: 3,
-    place: "HORMUZ · M. EAST",
-    region: "M. EAST",
-    beat: "Conflict",
-    badge: "CLAIM",
-    headline: "Tanker burns off Hormuz; mine claim",
-    body: "An oil tanker is reported ablaze east of the Strait of Hormuz after striking a mine [CLAIM]. Vessel details and attribution remain unconfirmed as Gulf shipping warnings tighten.",
-    source: "Reuters · Al Jazeera",
-    lat: 26.5,
-    lon: 56.5,
-    pinLabel: "Hormuz",
-    pinOffset: [-2, 2],
+    kind: 'hero',
+    kicker: 'HORMUZ · M. EAST',
+    region: 'M. EAST',
+    badge: 'CLAIM',
+    headline: 'Iran claims tanker hit mine off Hormuz',
+    body: 'IRGC claims an unnamed tanker caught fire on a mine east of the strait [CLAIM]. Vessel identity and cause remain unverified as Gulf warnings tighten.',
+    source: 'IRGC · Reuters · Al Jazeera',
+    beat: 'Conflict',
+    mapLabel: 'Hormuz',
+    lon: 56.3,
+    lat: 26.6,
+    pinDx: 4,
+    pinDy: 2,
   },
-];
-
-const CARDS: CardStory[] = [
   {
     id: 4,
-    place: "MELBOURNE · OCEANIA",
-    region: "OCEANIA",
-    beat: "Politics",
-    badge: "OFFICIAL",
-    headline: "Coalition sweeps Victoria; Labor out",
-    body: "Sat vote; Sun VEC count confirms Jess Wilson's landslide after 12 yrs of Labor.",
-    source: "VEC · The Guardian",
-    lat: -37.8,
+    kind: 'card',
+    kicker: 'MELBOURNE · OCEANIA',
+    region: 'OCEANIA',
+    badge: 'OFFICIAL',
+    headline: 'Coalition sweeps Victoria; Labor out',
+    body: 'Sat vote; Sun VEC count confirms Jess Wilson\'s Coalition landslide ending 12 yrs of Labor rule.',
+    source: 'VEC · The Guardian',
+    beat: 'Politics',
+    mapLabel: 'Melbourne',
     lon: 145.0,
-    pinLabel: "Melbourne",
-    artKey: "melbourne",
+    lat: -37.8,
   },
   {
     id: 5,
-    place: "GAZA CITY · M. EAST",
-    region: "M. EAST",
-    beat: "Humanitarian",
-    badge: "REPORTED",
-    headline: "MSF halts Gaza clinic after 2 killed",
-    body: "Suspends Sun (1,990 wk visits) after Fri strike killed 2 guards; IDF alleges Hamas [CLAIM].",
-    source: "MSF · AP",
-    lat: 31.5,
+    kind: 'card',
+    kicker: 'GAZA CITY · M. EAST',
+    region: 'M. EAST',
+    badge: 'REPORTED',
+    headline: 'MSF halts Gaza clinic after 2 killed',
+    body: 'Suspends Sun (1,990 weekly visits) after Fri strike killed 2 guards; IDF alleges Hamas [CLAIM].',
+    source: 'MSF · AP',
+    beat: 'Humanitarian',
+    mapLabel: 'Gaza',
     lon: 34.5,
-    pinLabel: "Gaza",
-    pinOffset: [0, 3],
-    artKey: "gaza",
+    lat: 31.5,
+    pinDx: 1,
+    pinDy: 2,
   },
   {
     id: 6,
-    place: "KYIV · E. EUROPE",
-    region: "E. EUROPE",
-    beat: "Conflict",
-    badge: "OFFICIAL",
-    headline: "Kyiv cuts power after night strikes",
-    body: "Ukrenergo sets hourly Sun outages after Sat–Sun strikes; Russia claims 1,246 drones [CLAIM].",
-    source: "Ukrenergo · Kyiv Ind.",
-    lat: 50.4,
+    kind: 'card',
+    kicker: 'KYIV · E. EUROPE',
+    region: 'E. EUROPE',
+    badge: 'OFFICIAL',
+    headline: 'Kyiv enforces Sunday power cuts',
+    body: 'Ukrenergo sets hourly Sun blackouts across Kyiv and oblasts after overnight strikes on grid sites.',
+    source: 'Ukrenergo · Kyiv Independent',
+    beat: 'Conflict',
+    mapLabel: 'Kyiv',
     lon: 30.5,
-    pinLabel: "Kyiv",
-    pinOffset: [4, -1],
-    artKey: "kyiv",
+    lat: 50.5,
+    pinDx: 9,
+    pinDy: -4,
   },
   {
     id: 7,
-    place: "SE ASIA · TECH",
-    region: "SE ASIA",
-    beat: "Tech/Space",
-    badge: "REPORTED",
-    headline: "AI data centres stall across SE Asia",
-    body: "Server shipment halts and bank funding freezes stall sites in MY, SG, TH and ID.",
-    source: "Asia Times",
-    lat: 1.3,
-    lon: 103.8,
-    pinLabel: "SE Asia",
-    artKey: "seasia",
+    kind: 'card',
+    kicker: 'BERN · EUROPE',
+    region: 'EUROPE',
+    badge: 'OFFICIAL',
+    headline: 'Swiss vote on 4 national bills',
+    body: 'Sun ballots decide VAT 8.1% to 8.5% pension hike, fireworks curbs, marriage tax & arms rules.',
+    source: 'ch.ch · AA',
+    beat: 'Politics',
+    mapLabel: 'Bern',
+    lon: 7.4,
+    lat: 46.9,
+    pinDx: -16,
+    pinDy: -11,
   },
   {
     id: 8,
-    place: "VIENNA · WORLD",
-    region: "WORLD",
-    beat: "Economy",
-    badge: "OFFICIAL",
-    headline: "OPEC+ meets on 2027 oil quotas",
-    body: "42nd Ministerial & JMMC convene Sun with Brent at $95.44/bbl amid audit rows.",
-    source: "OPEC · Reuters",
-    lat: 48.2,
+    kind: 'card',
+    kicker: 'VIENNA · WORLD',
+    region: 'WORLD',
+    badge: 'OFFICIAL',
+    headline: 'OPEC+ meets on 2027 oil quotas',
+    body: '42nd Ministerial & JMMC convene Sun with Brent at $95.44/bbl amid Iraq–Kazakhstan audit rows.',
+    source: 'OPEC · Reuters',
+    beat: 'Economy',
+    mapLabel: 'Vienna',
     lon: 16.4,
-    pinLabel: "Vienna",
-    pinOffset: [-2, -2],
-    artKey: "opec",
+    lat: 48.2,
+    pinDx: 1,
+    pinDy: -15,
   },
   {
     id: 9,
-    place: "QUITO · LATAM",
-    region: "LATAM",
-    beat: "Politics",
-    badge: "OFFICIAL",
-    headline: "Ecuador votes early amid floods",
-    body: "13m+ vote Sun for 222 mayors & 23 prefects; CNE shifts flooded sites in 368 zones.",
-    source: "CNE · AS/COA",
-    lat: -0.2,
+    kind: 'card',
+    kicker: 'QUITO · LATAM',
+    region: 'LATAM',
+    badge: 'OFFICIAL',
+    headline: 'Ecuador votes early amid floods',
+    body: '13m+ vote Sun for 222 mayors & 23 prefects; CNE shifts flooded sites across 368 risk zones.',
+    source: 'CNE · AS/COA',
+    beat: 'Politics',
+    mapLabel: 'Quito',
     lon: -78.5,
-    pinLabel: "Quito",
-    artKey: "quito",
+    lat: -0.2,
   },
   {
     id: 10,
-    place: "CAPE CANAVERAL · USA",
-    region: "N. AMERICA",
-    beat: "Tech/Space",
-    badge: "OFFICIAL",
-    headline: "NASA targets Cygnus ISS launch",
-    body: "Falcon 9 aims for 15:47 UTC Sun liftoff with 11,000 lbs of NG-25 ISS science cargo.",
-    source: "NASA · SpaceX",
-    lat: 28.5,
+    kind: 'card',
+    kicker: 'CAPE CANAVERAL · USA',
+    region: 'N. AMERICA',
+    badge: 'OFFICIAL',
+    headline: 'NASA targets Cygnus ISS launch',
+    body: 'Falcon 9 aims for 15:47 UTC Sun liftoff with 11,000 lbs of NG-25 ISS science cargo from SLC-40.',
+    source: 'NASA · SpaceX',
+    beat: 'Tech/Space',
+    mapLabel: 'Canaveral',
     lon: -80.6,
-    pinLabel: "Canaveral",
-    artKey: "nasa",
+    lat: 28.4,
   },
   {
     id: 11,
-    place: "KAMCHATKA · E. EUROPE",
-    region: "E. EUROPE",
-    beat: "Disaster",
-    badge: "OFFICIAL",
-    headline: "M6.7 quake hits off Kamchatka",
-    body: "Deep quake strikes 01:15 Sun local (188 km deep); green alert, no tsunami warning.",
-    source: "USGS · EMSC",
-    lat: 53.0,
+    kind: 'card',
+    kicker: 'KAMCHATKA · E. EUROPE',
+    region: 'E. EUROPE',
+    badge: 'OFFICIAL',
+    headline: 'M6.7 quake hits off Kamchatka',
+    body: 'Deep quake strikes 01:15 Sun local (188 km deep); green alert, no tsunami warning or damage.',
+    source: 'USGS · EMSC',
+    beat: 'Disaster',
+    mapLabel: 'Kamchatka',
     lon: 158.6,
-    pinLabel: "Kamchatka",
-    artKey: "kamchatka",
+    lat: 53.0,
   },
   {
     id: 12,
-    place: "BEIJING · E. ASIA",
-    region: "E. ASIA",
-    beat: "Economy",
-    badge: "OFFICIAL",
-    headline: "China slams proposed US tariffs",
-    body: "MOFCOM rejects Sec. 301 levies (+20% China, up to 35% Vietnam); reserves response.",
-    source: "MOFCOM · Guardian",
-    lat: 39.9,
-    lon: 116.4,
-    pinLabel: "Beijing",
-    pinOffset: [-2, -3],
-    artKey: "beijing",
+    kind: 'card',
+    kicker: 'SE ASIA · TECH',
+    region: 'SE ASIA',
+    badge: 'REPORTED',
+    headline: 'AI data centres stall in SE Asia',
+    body: 'Server shipment halts and bank funding freezes stall builds in Malaysia, Singapore, Thailand & Indonesia.',
+    source: 'Asia Times',
+    beat: 'Tech/Space',
+    mapLabel: 'SE Asia',
+    lon: 103.8,
+    lat: 1.4,
   },
   {
     id: 13,
-    place: "DHAKA · S. ASIA",
-    region: "S. ASIA",
-    beat: "Politics",
-    badge: "REPORTED",
-    headline: "Awami League starts 48h lockdown",
-    body: "Security tightens across districts as banned party calls Sun–Mon nationwide protest.",
-    source: "TBS News · Dhaka Trib.",
-    lat: 23.8,
+    kind: 'card',
+    kicker: 'DHAKA · S. ASIA',
+    region: 'S. ASIA',
+    badge: 'REPORTED',
+    headline: 'Awami League starts 48h lockdown',
+    body: 'Security tightens nationwide as banned party launches Sun–Mon lockdown seeking lifted curbs.',
+    source: 'TBS News · Dhaka Tribune',
+    beat: 'Politics',
+    mapLabel: 'Dhaka',
     lon: 90.4,
-    pinLabel: "Dhaka",
-    pinOffset: [0, 2],
-    artKey: "dhaka",
+    lat: 23.8,
+    pinDx: -2,
+    pinDy: -2,
   },
   {
     id: 14,
-    place: "JUBA · AFRICA",
-    region: "AFRICA",
-    beat: "Politics",
-    badge: "OFFICIAL",
-    headline: "South Sudan opens nominations",
-    body: "NEC opens Sun nominations and extends registration to Dec 5 ahead of Feb 2027 polls.",
-    source: "South Sudan NEC",
-    lat: 4.9,
+    kind: 'card',
+    kicker: 'JUBA · AFRICA',
+    region: 'AFRICA',
+    badge: 'OFFICIAL',
+    headline: 'South Sudan opens nominations',
+    body: 'NEC opens Sun nominations and extends voter registration to Dec 5 ahead of Feb 2027 polls.',
+    source: 'South Sudan NEC',
+    beat: 'Politics',
+    mapLabel: 'Juba',
     lon: 31.6,
-    pinLabel: "Juba",
-    artKey: "juba",
+    lat: 4.9,
+    pinDx: 0,
+    pinDy: 3,
   },
   {
     id: 15,
-    place: "KUNAR · S. ASIA",
-    region: "S. ASIA",
-    beat: "Disaster",
-    badge: "REPORTED",
-    headline: "Kunar blast: 10 dead, 110 hurt",
-    body: "Sat school-area depot blast; Sun wires confirm toll as UNICEF condemns casualties.",
-    source: "AP · BBC · UNICEF",
-    lat: 34.9,
-    lon: 71.1,
-    pinLabel: "Kunar",
-    pinOffset: [3, -2],
-    artKey: "kunar",
+    kind: 'card',
+    kicker: 'BOLOGNA · EUROPE',
+    region: 'EUROPE',
+    badge: 'OFFICIAL',
+    headline: 'Spain faces Italy in Davis Cup',
+    body: 'Defending hosts Italy meet Spain at 14:00 UTC Sun after Spain swept Britain 2–0; outcome pending.',
+    source: 'ATP · Davis Cup',
+    beat: 'Sport',
+    mapLabel: 'Bologna',
+    lon: 11.3,
+    lat: 44.5,
+    pinDx: 2,
+    pinDy: 9,
   },
 ];
 
-const DIGEST: DigestStory[] = [
-  // Left Column (16-28)
+const WIRE: WireStory[] = [
+  // Left column (#16–#26)
   {
     id: 16,
-    place: "Switzerland",
-    region: "EUROPE",
-    beat: "Politics",
-    badge: "OFFICIAL",
-    text: "Votes Sun on VAT 8.1% to 8.5% pension hike & 3 bills",
-    source: "ch.ch",
+    region: 'EUROPE',
+    badge: 'OFFICIAL',
+    place: 'Crete, Greece',
+    text: 'Coast Guard rescues 1,000+ migrants off Crete Sat–Sun',
+    source: 'AP',
+    beat: 'Humanitarian',
   },
   {
     id: 17,
-    place: "Brussels",
-    region: "EUROPE",
-    beat: "Diplomacy",
-    badge: "REPORTED",
-    text: "EU summit deadlocked on $1.76tn budget & Ukraine loan",
-    source: "Al Jazeera",
+    region: 'EUROPE',
+    badge: 'OFFICIAL',
+    place: 'Geneva, Switzerland',
+    text: 'World Chess Game 5 resumes Sun; match tied 2–2',
+    source: 'FIDE',
+    beat: 'Sport',
   },
   {
     id: 18,
-    place: "Greece",
-    region: "EUROPE",
-    beat: "Humanitarian",
-    badge: "OFFICIAL",
-    text: "Coast Guard rescues 1,000+ migrants off Crete Sat–Sun",
-    source: "AP",
+    region: 'EUROPE',
+    badge: 'REPORTED',
+    place: 'London, Britain',
+    text: 'BBC One premieres Sun film Heal with Princess Kate',
+    source: 'BBC',
+    beat: 'Sport',
   },
   {
     id: 19,
-    place: "Bologna",
-    region: "EUROPE",
-    beat: "Sport",
-    badge: "OFFICIAL",
-    text: "Spain faces Italy in Sun Davis Cup Final; pending",
-    source: "ATP · Guardian",
+    region: 'E. EUROPE',
+    badge: 'OFFICIAL',
+    place: 'Kyiv, Ukraine',
+    text: 'Zelensky bars media reports on energy-grid damage',
+    source: 'Kyiv Ind.',
+    beat: 'Conflict',
   },
   {
     id: 20,
-    place: "Geneva",
-    region: "EUROPE",
-    beat: "Sport",
-    badge: "OFFICIAL",
-    text: "World Chess Game 5 Sun; Gukesh–Sindarov tied 2–2",
-    source: "FIDE",
+    region: 'E. EUROPE',
+    badge: 'CLAIM',
+    place: 'Berdiansk, Ukraine',
+    text: 'Kyiv claims strike hit Russia\'s Rubicon drone base',
+    source: 'United24',
+    beat: 'Conflict',
   },
   {
     id: 21,
-    place: "Russia",
-    region: "E. EUROPE",
-    beat: "Conflict",
-    badge: "REPORTED",
-    text: "Overnight drones hit Rostov refinery; airport curbs",
-    source: "Kyiv Ind.",
+    region: 'M. EAST',
+    badge: 'REPORTED',
+    place: 'Jerusalem, Israel',
+    text: 'Netanyahu & Eisenkot hold Sun PM talks (Sat offer)',
+    source: 'The Hindu',
+    beat: 'Politics',
   },
   {
     id: 22,
-    place: "Ukraine",
-    region: "E. EUROPE",
-    beat: "Justice/Labour",
-    badge: "OFFICIAL",
-    text: "Zelensky bars media reports on grid damage & repairs",
-    source: "Kyiv Ind.",
+    region: 'M. EAST',
+    badge: 'REPORTED',
+    place: 'Riyadh, Saudi Arabia',
+    text: 'Missiles downed; Houthis claim hits [CLAIM]',
+    source: 'Reuters',
+    beat: 'Conflict',
   },
   {
     id: 23,
-    place: "Berdiansk",
-    region: "E. EUROPE",
-    beat: "Conflict",
-    badge: "CLAIM",
-    text: "Kyiv claims strike hit Russia's Rubicon drone base",
-    source: "United24",
+    region: 'M. EAST',
+    badge: 'REPORTED',
+    place: 'Istanbul, Turkey',
+    text: '14 DISK unions rally Sun at Kartal Sq on living costs',
+    source: 'DISK',
+    beat: 'Justice/Labour',
   },
   {
     id: 24,
-    place: "Jerusalem",
-    region: "M. EAST",
-    beat: "Politics",
-    badge: "REPORTED",
-    text: "Netanyahu & Eisenkot meet Sun on PM talks (Sat offer)",
-    source: "The Hindu",
+    region: 'M. EAST',
+    badge: 'OFFICIAL',
+    place: 'Lusail, Qatar',
+    text: 'F1 Qatar GP runs 16:00 UTC Sun; Russell pole, pending',
+    source: 'Formula 1',
+    beat: 'Sport',
   },
   {
     id: 25,
-    place: "Riyadh",
-    region: "M. EAST",
-    beat: "Conflict",
-    badge: "REPORTED",
-    text: "Saudi defences stop missiles; Houthis claim hits [CLAIM]",
-    source: "Reuters",
+    region: 'AFRICA',
+    badge: 'REPORTED',
+    place: 'Giza, Egypt',
+    text: 'Forbes ME opens Sun–Mon infrastructure summit',
+    source: 'Forbes ME',
+    beat: 'Economy',
   },
   {
     id: 26,
-    place: "Istanbul",
-    region: "M. EAST",
-    beat: "Justice/Labour",
-    badge: "REPORTED",
-    text: "14 DISK unions rally Sun at Kartal Sq on living costs",
-    source: "DISK",
+    region: 'AFRICA',
+    badge: 'OFFICIAL',
+    place: 'South Africa / UK',
+    text: 'Faces France 16:40 UTC Sun rugby final; pending',
+    source: 'Guardian',
+    beat: 'Sport',
   },
+  // Right column (#27–#37)
   {
     id: 27,
-    place: "Qatar",
-    region: "M. EAST",
-    beat: "Sport",
-    badge: "OFFICIAL",
-    text: "F1 Qatar GP runs Sun at Lusail; Russell pole, pending",
-    source: "Formula1",
+    region: 'E. ASIA',
+    badge: 'OFFICIAL',
+    place: 'Tokyo, Japan',
+    text: 'Calandagan heads 46th Japan Cup (06:40 UTC); pending',
+    source: 'JRA',
+    beat: 'Sport',
   },
   {
     id: 28,
-    place: "Sudan",
-    region: "AFRICA",
-    beat: "Conflict",
-    badge: "REPORTED",
-    text: "Aid groups warn of drone tolls in Blue Nile & Omdurman",
-    source: "NRC",
+    region: 'E. ASIA',
+    badge: 'OFFICIAL',
+    place: 'Seoul, S. Korea',
+    text: 'K League 2 Round 34 finale Sun; FIBA Window 5 ends',
+    source: 'Chosun',
+    beat: 'Sport',
   },
-  // Right Column (29-41) — tightly tuned so zero lines clip on the right
   {
     id: 29,
-    place: "South Africa",
-    region: "AFRICA",
-    beat: "Sport",
-    badge: "OFFICIAL",
-    text: "Faces France 16:40 UTC in rugby final; pending",
-    source: "Guardian",
+    region: 'SE ASIA',
+    badge: 'REPORTED',
+    place: 'Manila, Philippines',
+    text: 'Rival rallies peak Sun on eve of Duterte ICC Trial III',
+    source: 'ICC',
+    beat: 'Justice/Labour',
   },
   {
     id: 30,
-    place: "India",
-    region: "S. ASIA",
-    beat: "Politics",
-    badge: "OFFICIAL",
-    text: "Lok Sabha re-seats 97 MPs for Mon expansion session",
-    source: "ANI",
+    region: 'SE ASIA',
+    badge: 'OFFICIAL',
+    place: 'Singapore',
+    text: 'PGL Major $1.25m CS2 holds decisive Sun Stage 2',
+    source: 'Liquipedia',
+    beat: 'Sport',
   },
   {
     id: 31,
-    place: "Tokyo",
-    region: "E. ASIA",
-    beat: "Sport",
-    badge: "OFFICIAL",
-    text: "Calandagan heads 46th Japan Cup (06:40 UTC); pending",
-    source: "JRA",
+    region: 'OCEANIA',
+    badge: 'OFFICIAL',
+    place: 'Gisborne, NZ',
+    text: 'GeoNet logs M5.4 quake Sun NZDT; no tsunami alert',
+    source: 'GeoNet',
+    beat: 'Disaster',
   },
   {
     id: 32,
-    place: "Manila",
-    region: "SE ASIA",
-    beat: "Justice/Labour",
-    badge: "REPORTED",
-    text: "Rival rallies peak on eve of Duterte ICC Trial III",
-    source: "ICC · M. Times",
+    region: 'OCEANIA',
+    badge: 'OFFICIAL',
+    place: 'Tasmania, Australia',
+    text: 'Crews fight 15,000+ ha Flinders Island bushfire',
+    source: 'Pulse Tas.',
+    beat: 'Disaster',
   },
   {
     id: 33,
-    place: "Singapore",
-    region: "SE ASIA",
-    beat: "Sport",
-    badge: "OFFICIAL",
-    text: "PGL Major $1.25m CS2 holds Sun Stage 2 rounds",
-    source: "Liquipedia",
+    region: 'OCEANIA',
+    badge: 'REPORTED',
+    place: 'Queensland, Australia',
+    text: '4 teens killed in ~04:00 Sun Lockyer Valley crash',
+    source: 'ABC',
+    beat: 'Disaster',
   },
   {
     id: 34,
-    place: "Gisborne, NZ",
-    region: "OCEANIA",
-    beat: "Disaster",
-    badge: "OFFICIAL",
-    text: "M5.4 quake hits off North Island Sun; no tsunami",
-    source: "GeoNet",
+    region: 'N. AMERICA',
+    badge: 'REPORTED',
+    place: 'Washington, USA',
+    text: 'TSA projects 3m+ Sun screenings [EST], 17.6m wk',
+    source: 'TSA.gov',
+    beat: 'Economy',
   },
   {
     id: 35,
-    place: "Tasmania",
-    region: "OCEANIA",
-    beat: "Disaster",
-    badge: "OFFICIAL",
-    text: "Crews battle 15,000+ ha Flinders Island bushfire",
-    source: "Pulse Tas.",
+    region: 'LATAM',
+    badge: 'REPORTED',
+    place: 'Brasília, Brazil',
+    text: 'Economists expect Q3 GDP dip on high interest rates',
+    source: 'The Edge',
+    beat: 'Economy',
   },
   {
     id: 36,
-    place: "Queensland",
-    region: "OCEANIA",
-    beat: "Disaster",
-    badge: "REPORTED",
-    text: "Four teens killed in ~04:00 Sun crash near Brisbane",
-    source: "ABC",
+    region: 'WORLD',
+    badge: 'OFFICIAL',
+    place: 'UN, New York',
+    text: 'Marks Nov 29 Palestinian Solidarity Day amid alerts',
+    source: 'UN.org',
+    beat: 'Diplomacy',
   },
   {
     id: 37,
-    place: "USA",
-    region: "N. AMERICA",
-    beat: "Economy",
-    badge: "REPORTED",
-    text: "TSA projects 3m+ Sun screenings [EST] (17.6m wk)",
-    source: "TSA.gov",
-  },
-  {
-    id: 38,
-    place: "Piura, Peru",
-    region: "LATAM",
-    beat: "Disaster",
-    badge: "REPORTED",
-    text: "Record 143mm El Niño rains spark northern rescues",
-    source: "Inquirer",
-  },
-  {
-    id: 39,
-    place: "Brazil",
-    region: "LATAM",
-    beat: "Economy",
-    badge: "REPORTED",
-    text: "Economists brace for Q3 GDP dip under high rates",
-    source: "The Edge",
-  },
-  {
-    id: 40,
-    place: "UN",
-    region: "WORLD",
-    beat: "Diplomacy",
-    badge: "OFFICIAL",
-    text: "Marks Nov 29 Palestinian Solidarity Day amid alerts",
-    source: "UN.org",
-  },
-  {
-    id: 41,
-    place: "Retail",
-    region: "WORLD",
-    beat: "Economy",
-    badge: "REPORTED",
-    text: "Cyber Weekend continues after $13.1bn Black Friday",
-    source: "Adobe",
+    region: 'WORLD',
+    badge: 'REPORTED',
+    place: 'USA / Global',
+    text: 'Cyber Weekend runs Sun after $13.1bn Black Friday',
+    source: 'Adobe',
+    beat: 'Economy',
   },
 ];
 
-const REGION_ORDER: Region[] = [
-  "EUROPE",
-  "E. EUROPE",
-  "M. EAST",
-  "E. ASIA",
-  "S. ASIA",
-  "SE ASIA",
-  "OCEANIA",
-  "AFRICA",
-  "LATAM",
-  "N. AMERICA",
-  "WORLD",
+// Six verified Sunday KPIs — every single one cross-checked to its story (0 orphans, 0 leaks)
+const KPIS: KpiItem[] = [
+  { value: '38.7M', label: 'Spain eligible voters', storyId: 1, verifyToken: '38.7m' },
+  { value: '61.99%', label: 'Taiwan Prop. 22 YES', storyId: 2, verifyToken: '61.99%' },
+  { value: '12 yrs', label: 'Victoria Labor rule ends', storyId: 4, verifyToken: '12 yrs' },
+  { value: '1,990', label: 'MSF Gaza visits halted', storyId: 5, verifyToken: '1,990' },
+  { value: '13M+', label: 'Ecuador early voters', storyId: 9, verifyToken: '13m+' },
+  { value: 'M6.7', label: 'Kamchatka Sun quake', storyId: 11, verifyToken: 'M6.7' },
 ];
 
-const REGION_COLORS: Record<Region, string> = {
-  EUROPE: "#285580",
-  "E. EUROPE": "#47597a",
-  "M. EAST": "#9e4626",
-  "E. ASIA": "#8c2b32",
-  "S. ASIA": "#8c5b1f",
-  "SE ASIA": "#246e5d",
-  OCEANIA: "#1f687a",
-  AFRICA: "#6a4c7a",
-  LATAM: "#386e42",
-  "N. AMERICA": "#2d4c73",
-  WORLD: "#4f4c46",
-};
-
-const NUMBERS_STRIP = [
-  { val: "38.7M", label: "Spain eligible voters" },
-  { val: "61.99%", label: "Taiwan Prop. 22 YES" },
-  { val: "11 · 10 · 1", label: "Taiwan KMT·DPP·Ind" },
-  { val: "12 yrs", label: "Victoria Labor rule ends" },
-  { val: "M6.7", label: "Kamchatka Sun quake" },
-  { val: "143mm", label: "Piura 24h flood rain" },
+// 100% verified genuine UTC timestamps on Sunday 29 Nov 2026 (zero local times mislabeled as UTC)
+const UTC_STAMPS: UtcStamp[] = [
+  { time: '06:40', label: 'Japan Cup' },
+  { time: '08:00', label: 'Spain polls open' },
+  { time: '14:00', label: 'Davis Cup final' },
+  { time: '15:47', label: 'NASA Cygnus' },
+  { time: '16:00', label: 'Qatar GP' },
+  { time: '16:40', label: 'SA–France rugby' },
+  { time: '19:00', label: 'Spain polls close' },
 ];
 
-const UTC_EVENTS = [
-  { t: "00:00", d: "MSF Gaza halt" },
-  { t: "06:40", d: "Japan Cup" },
-  { t: "08:00", d: "Spain polls open" },
-  { t: "14:00", d: "Davis Cup final" },
-  { t: "15:47", d: "NASA Cygnus" },
-  { t: "16:00", d: "Qatar GP" },
-  { t: "16:40", d: "SA–France rugby" },
-  { t: "19:00", d: "Spain polls close" },
+const REGION_ORDER: { key: Region; bg: string }[] = [
+  { key: 'EUROPE', bg: '#274667' },
+  { key: 'M. EAST', bg: '#8f2e24' },
+  { key: 'E. EUROPE', bg: '#45556c' },
+  { key: 'OCEANIA', bg: '#1e6473' },
+  { key: 'E. ASIA', bg: '#732934' },
+  { key: 'SE ASIA', bg: '#266153' },
+  { key: 'AFRICA', bg: '#5a446b' },
+  { key: 'WORLD', bg: '#504940' },
+  { key: 'LATAM', bg: '#2d683b' },
+  { key: 'N. AMERICA', bg: '#2c4f7c' },
+  { key: 'S. ASIA', bg: '#815729' },
 ];
 
-// ============================================================================
-// EDITORIAL SVG ILLUSTRATIONS (FLAT SILKSCREEN LITHOGRAPH — ZERO GRADIENTS)
-// ============================================================================
+// ----------------------------------------------------------------------------
+// 2. PROGRAMMATIC CONSISTENCY CHECKS ON DATA
+// ----------------------------------------------------------------------------
 
-function svgSpainHero(): string {
-  // 298 x 124 grand architectural scene: Palacio de las Cortes (Congress of Deputies, Madrid)
-  return `<svg viewBox="0 0 298 124" width="298" height="124" xmlns="http://www.w3.org/2000/svg">
-    <!-- Clear Madrid sky bands -->
-    <rect width="298" height="72" fill="#7ba6cc"/>
-    <rect y="50" width="298" height="38" fill="#b7d3e8"/>
-    <circle cx="268" cy="22" r="11" fill="#f3c95b"/>
-    <!-- Distant Madrid boulevard facades -->
-    <rect x="0" y="54" width="58" height="44" fill="#ddd0b6"/>
-    <rect x="4" y="60" width="8" height="10" fill="#a8987d"/>
-    <rect x="16" y="60" width="8" height="10" fill="#a8987d"/>
-    <rect x="28" y="60" width="8" height="10" fill="#a8987d"/>
-    <rect x="40" y="60" width="8" height="10" fill="#a8987d"/>
-    <rect x="248" y="56" width="50" height="42" fill="#ddd0b6"/>
-    <rect x="256" y="62" width="8" height="10" fill="#a8987d"/>
-    <rect x="268" y="62" width="8" height="10" fill="#a8987d"/>
-    <rect x="280" y="62" width="8" height="10" fill="#a8987d"/>
-    <!-- Plaza & road -->
-    <rect y="94" width="298" height="30" fill="#c9bca3"/>
-    <rect y="94" width="298" height="3" fill="#a99a80"/>
-    <!-- Palacio de las Cortes main wings -->
-    <rect x="52" y="44" width="202" height="50" fill="#e6dcc6"/>
-    <rect x="52" y="44" width="202" height="4" fill="#c4b59a"/>
-    <!-- Side wing classical windows -->
-    <rect x="58" y="54" width="11" height="15" fill="#4f5866"/>
-    <rect x="58" y="73" width="11" height="14" fill="#4f5866"/>
-    <rect x="237" y="54" width="11" height="15" fill="#4f5866"/>
-    <rect x="237" y="73" width="11" height="14" fill="#4f5866"/>
-    <!-- Central Portico Shadow Recess -->
-    <rect x="76" y="42" width="154" height="52" fill="#463e35"/>
-    <!-- Grand Bronze Doors in Center -->
-    <rect x="139" y="58" width="28" height="36" fill="#705136"/>
-    <line x1="153" y1="58" x2="153" y2="94" stroke="#3b2919" stroke-width="2"/>
-    <rect x="142" y="62" width="9" height="12" fill="#8b6746"/>
-    <rect x="155" y="62" width="9" height="12" fill="#8b6746"/>
-    <!-- 6 Fluted Limestone Columns -->
-    <g fill="#f2ead9">
-      <rect x="82" y="44" width="10" height="50"/>
-      <rect x="108" y="44" width="10" height="50"/>
-      <rect x="132" y="44" width="10" height="50"/>
-      <rect x="164" y="44" width="10" height="50"/>
-      <rect x="188" y="44" width="10" height="50"/>
-      <rect x="214" y="44" width="10" height="50"/>
-    </g>
-    <!-- Column shading & capitals -->
-    <g fill="#cfc2a9">
-      <rect x="89" y="44" width="3" height="50"/>
-      <rect x="115" y="44" width="3" height="50"/>
-      <rect x="139" y="44" width="3" height="50"/>
-      <rect x="171" y="44" width="3" height="50"/>
-      <rect x="195" y="44" width="3" height="50"/>
-      <rect x="221" y="44" width="3" height="50"/>
-      <rect x="80" y="43" width="14" height="3"/>
-      <rect x="106" y="43" width="14" height="3"/>
-      <rect x="130" y="43" width="14" height="3"/>
-      <rect x="162" y="43" width="14" height="3"/>
-      <rect x="186" y="43" width="14" height="3"/>
-      <rect x="212" y="43" width="14" height="3"/>
-    </g>
-    <!-- Entablature & Grand Triangular Pediment -->
-    <rect x="72" y="36" width="162" height="7" fill="#efe6d3"/>
-    <rect x="72" y="42" width="162" height="2" fill="#b7a78a"/>
-    <polygon points="68,36 153,8 238,36" fill="#efe6d3"/>
-    <polygon points="82,34 153,13 224,34" fill="#b82e24"/>
-    <!-- Golden Heraldic Crest in Pediment -->
-    <circle cx="153" cy="25" r="6" fill="#efb93c"/>
-    <rect x="150" y="22" width="6" height="6" fill="#b82e24"/>
-    <circle cx="153" cy="25" r="2" fill="#efb93c"/>
-    <!-- Wide Stepped Entrance Staircase -->
-    <rect x="74" y="94" width="158" height="4" fill="#e6dcc6"/>
-    <rect x="68" y="98" width="170" height="4" fill="#d9ceb6"/>
-    <rect x="62" y="102" width="182" height="4" fill="#e6dcc6"/>
-    <rect x="56" y="106" width="194" height="4" fill="#d4c7ad"/>
-    <!-- Flanking Bronze Lion Statues on Pedestals -->
-    <rect x="64" y="88" width="18" height="14" fill="#c4b59a"/>
-    <rect x="66" y="81" width="13" height="7" rx="2" fill="#7c5e34"/>
-    <circle cx="77" cy="81" r="4" fill="#7c5e34"/>
-    <rect x="224" y="88" width="18" height="14" fill="#c4b59a"/>
-    <rect x="227" y="81" width="13" height="7" rx="2" fill="#7c5e34"/>
-    <circle cx="229" cy="81" r="4" fill="#7c5e34"/>
-    <!-- Tall Spanish Flag on Left Plaza -->
-    <rect x="20" y="24" width="3" height="76" fill="#3a3d42"/>
-    <circle cx="21.5" cy="23" r="2.5" fill="#e5b13a"/>
-    <rect x="23" y="26" width="32" height="6" fill="#c22622"/>
-    <rect x="23" y="32" width="32" height="10" fill="#f2bf27"/>
-    <rect x="23" y="42" width="32" height="6" fill="#c22622"/>
-    <rect x="30" y="34" width="5" height="6" fill="#a82a24"/>
-    <!-- Foreground Voters & Ballot Box (Election Day Narrative) -->
-    <g>
-      <!-- Voter 1 walking toward steps -->
-      <circle cx="108" cy="99" r="3" fill="#2c3e50"/>
-      <path d="M104,103 h8 l2,10 h-3 l-1,6 h-3 l-1,-6 h-2 z" fill="#2d4c73"/>
-      <rect x="112" y="106" width="4" height="3" fill="#fbf8f1"/>
-      <!-- Voter 2 dropping ballot envelope -->
-      <circle cx="141" cy="98" r="3.1" fill="#24292e"/>
-      <path d="M137,102 h8 l4,3 v2 l-4,-1 l1,13 h-3 l-1,-6 l-1,6 h-3 l1,-10 z" fill="#8c2b32"/>
-      <!-- Voter 3 standing near box -->
-      <circle cx="187" cy="99" r="3.1" fill="#24292e"/>
-      <path d="M183,103 h8 l1,9 h-2 l-1,7 h-3 l-1,-7 h-2 z" fill="#1f3552"/>
-      <!-- Voter 4 arriving right -->
-      <circle cx="205" cy="100" r="2.9" fill="#3a332b"/>
-      <path d="M201,104 h8 l1,9 h-2 l-1,6 h-3 l-1,-6 h-2 z" fill="#386e42"/>
-    </g>
-    <!-- Crisp Ballot Box & White Ballot Envelope -->
-    <rect x="154" y="102" width="22" height="17" fill="#fbf8f1" stroke="#1b2c42" stroke-width="1.5"/>
-    <rect x="160" y="105" width="10" height="2" fill="#1b2c42"/>
-    <polygon points="161,96 169,96 167,105 163,105" fill="#ffffff" stroke="#b82820" stroke-width="1"/>
-    <rect x="158" y="110" width="14" height="4" fill="#e6dcc6"/>
-    <!-- Pin Badge #1 -->
-    <circle cx="13" cy="13" r="9" fill="#b82820" stroke="#fbf8f1" stroke-width="1.5"/>
-    <text x="13" y="16.5" text-anchor="middle" fill="#ffffff" font-family="Noto Sans, sans-serif" font-size="10.5" font-weight="800">1</text>
-  </svg>`;
-}
-
-function svgTaiwanHero(): string {
-  // 238 x 90 scene: Taipei 101 skyline + nuclear cooling towers + 61.99% YES + KMT/DPP/Ind bar
-  return `<svg viewBox="0 0 238 90" width="238" height="90" xmlns="http://www.w3.org/2000/svg">
-    <rect width="238" height="76" fill="#274666"/>
-    <rect y="36" width="238" height="40" fill="#517e9e"/>
-    <rect y="56" width="238" height="20" fill="#a8c7d9"/>
-    <!-- Misty Yangmingshan hills -->
-    <polygon points="0,76 34,54 78,66 130,50 185,64 238,52 238,76" fill="#466873"/>
-    <!-- Nuclear Cooling Towers (Left) -->
-    <path d="M24,76 Q29,56 27,44 L47,44 Q45,56 50,76 Z" fill="#dcd5c5"/>
-    <path d="M52,76 Q56,60 55,50 L71,50 Q70,60 74,76 Z" fill="#cbc2b0"/>
-    <!-- Clean Steam Plumes -->
-    <circle cx="37" cy="39" r="6" fill="#edf2f5"/>
-    <circle cx="44" cy="34" r="7" fill="#edf2f5"/>
-    <circle cx="63" cy="45" r="5" fill="#edf2f5"/>
-    <!-- Taipei Urban Skyline -->
-    <rect x="82" y="52" width="16" height="24" fill="#243a52"/>
-    <rect x="102" y="46" width="18" height="30" fill="#1e3147"/>
-    <rect x="150" y="48" width="18" height="28" fill="#243a52"/>
-    <rect x="172" y="56" width="16" height="20" fill="#2e4963"/>
-    <!-- Iconic Taipei 101 Segmented Tower -->
-    <rect x="133" y="4" width="2" height="12" fill="#e5eef4"/>
-    <rect x="129" y="14" width="10" height="8" fill="#2b7480"/>
-    <polygon points="124,22 144,22 141,30 127,30" fill="#22626e"/>
-    <polygon points="124,30 144,30 141,38 127,38" fill="#2b7480"/>
-    <polygon points="124,38 144,38 141,46 127,46" fill="#22626e"/>
-    <polygon points="124,46 144,46 141,54 127,54" fill="#2b7480"/>
-    <polygon points="123,54 145,54 143,64 125,64" fill="#1c505b"/>
-    <rect x="121" y="64" width="26" height="12" fill="#18424c"/>
-    <!-- Golden lit floors on Taipei 101 -->
-    <rect x="130" y="25" width="8" height="2" fill="#f3c95b"/>
-    <rect x="130" y="33" width="8" height="2" fill="#f3c95b"/>
-    <rect x="130" y="41" width="8" height="2" fill="#f3c95b"/>
-    <rect x="130" y="49" width="8" height="2" fill="#f3c95b"/>
-    <!-- Referendum YES Check Medallion -->
-    <circle cx="206" cy="34" r="19" fill="#1c7352" stroke="#fbf8f1" stroke-width="2"/>
-    <polyline points="197,34 203,40 216,27" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-    <rect x="184" y="56" width="44" height="13" rx="2" fill="#16283b"/>
-    <text x="206" y="65.5" text-anchor="middle" fill="#f5d061" font-family="Noto Sans, sans-serif" font-size="8.2" font-weight="800">61.99% YES</text>
-    <!-- Bottom 14px Integrated Seat Split Bar: KMT 11 | DPP 10 | Ind 1 -->
-    <rect x="0" y="76" width="119" height="14" fill="#1d5da8"/>
-    <rect x="119" y="76" width="108" height="14" fill="#227a4d"/>
-    <rect x="227" y="76" width="11" height="14" fill="#646a73"/>
-    <text x="59" y="86" text-anchor="middle" fill="#ffffff" font-family="Noto Sans, sans-serif" font-size="8.5" font-weight="800">KMT 11 SEATS</text>
-    <text x="173" y="86" text-anchor="middle" fill="#ffffff" font-family="Noto Sans, sans-serif" font-size="8.5" font-weight="800">DPP 10 SEATS</text>
-    <text x="232.5" y="86" text-anchor="middle" fill="#ffffff" font-family="Noto Sans, sans-serif" font-size="7.5" font-weight="800">1</text>
-    <!-- Pin Badge #2 -->
-    <circle cx="13" cy="13" r="9" fill="#b82820" stroke="#fbf8f1" stroke-width="1.5"/>
-    <text x="13" y="16.5" text-anchor="middle" fill="#ffffff" font-family="Noto Sans, sans-serif" font-size="10.5" font-weight="800">2</text>
-  </svg>`;
-}
-
-function svgHormuzHero(): string {
-  // 238 x 90 scene: Strait of Hormuz headlands, burning crude tanker, billowing smoke, sea mine cue
-  return `<svg viewBox="0 0 238 90" width="238" height="90" xmlns="http://www.w3.org/2000/svg">
-    <!-- Ochre Gulf Haze Sky -->
-    <rect width="238" height="58" fill="#d9b27c"/>
-    <rect y="30" width="238" height="28" fill="#e8cca0"/>
-    <!-- Rocky Strait Headlands -->
-    <polygon points="0,58 0,38 26,44 54,50 76,58" fill="#6b5845"/>
-    <polygon points="168,58 194,46 218,36 238,40 238,58" fill="#5e4d3d"/>
-    <!-- Billowing Dark Smoke Plume -->
-    <path d="M116,44 C108,32 122,22 138,18 C154,14 172,8 206,6 L220,18 C192,22 170,28 152,32 C136,36 128,42 126,48 Z" fill="#41444a"/>
-    <path d="M126,38 C134,26 154,20 184,14 L194,22 C168,26 148,32 134,42 Z" fill="#61656c"/>
-    <!-- Strait Sea -->
-    <rect y="58" width="238" height="32" fill="#234966"/>
-    <rect y="58" width="238" height="4" fill="#356282"/>
-    <rect x="14" y="72" width="38" height="2" fill="#497999"/>
-    <rect x="172" y="78" width="44" height="2" fill="#497999"/>
-    <!-- Oil Tanker Hull & Superstructure -->
-    <polygon points="54,56 176,59 170,69 60,69" fill="#282f38"/>
-    <polygon points="57,65 173,66 170,69 60,69" fill="#a82d24"/>
-    <!-- Aft Bridge & Funnel -->
-    <rect x="150" y="45" width="17" height="13" fill="#e8e2d5"/>
-    <rect x="153" y="48" width="11" height="3" fill="#28384a"/>
-    <rect x="160" y="40" width="5" height="6" fill="#b82820"/>
-    <!-- Midship Fire & Explosion Flame Layers -->
-    <polygon points="94,58 106,36 116,47 124,30 134,48 142,41 146,58" fill="#c22920"/>
-    <polygon points="102,58 112,41 119,50 125,37 132,51 138,58" fill="#eb7124"/>
-    <polygon points="110,58 118,47 124,44 130,58" fill="#f7d354"/>
-    <!-- Fire Reflection on Sea -->
-    <rect x="100" y="71" width="38" height="3" fill="#d96a26"/>
-    <rect x="108" y="76" width="22" height="2" fill="#eb9d34"/>
-    <!-- Sea Mine Hazard Buoy (Left) -->
-    <circle cx="34" cy="74" r="5" fill="#1e2228"/>
-    <line x1="27" y1="74" x2="41" y2="74" stroke="#1e2228" stroke-width="1.6"/>
-    <line x1="34" y1="67" x2="34" y2="81" stroke="#1e2228" stroke-width="1.6"/>
-    <line x1="29" y1="69" x2="39" y2="79" stroke="#1e2228" stroke-width="1.4"/>
-    <line x1="39" y1="69" x2="29" y2="79" stroke="#1e2228" stroke-width="1.4"/>
-    <!-- Claim Tag Overlay -->
-    <rect x="172" y="7" width="59" height="14" rx="2" fill="#b82820"/>
-    <text x="201.5" y="16.5" text-anchor="middle" fill="#ffffff" font-family="Noto Sans, sans-serif" font-size="8" font-weight="800">MINE CLAIM</text>
-    <!-- Pin Badge #3 -->
-    <circle cx="13" cy="13" r="9" fill="#b82820" stroke="#fbf8f1" stroke-width="1.5"/>
-    <text x="13" y="16.5" text-anchor="middle" fill="#ffffff" font-family="Noto Sans, sans-serif" font-size="10.5" font-weight="800">3</text>
-  </svg>`;
-}
-
-function svgCardArt(artKey: string, id: number): string {
-  // All 12 secondary card scenes: 243 x 62 px — crisp flat editorial scenes
-  let inner = "";
-  switch (artKey) {
-    case "melbourne":
-      inner = `
-        <rect width="243" height="62" fill="#6f9ec7"/>
-        <rect y="36" width="243" height="26" fill="#b7d2e8"/>
-        <!-- Melbourne Skyline Silhouette -->
-        <rect x="168" y="18" width="14" height="32" fill="#3a526b"/>
-        <rect x="185" y="12" width="12" height="38" fill="#2c4157"/>
-        <rect x="200" y="24" width="16" height="26" fill="#46607a"/>
-        <rect x="219" y="20" width="14" height="30" fill="#3a526b"/>
-        <!-- Victorian Parliament Classical Colonnade -->
-        <rect x="28" y="20" width="128" height="32" fill="#e8dfc8"/>
-        <rect x="24" y="16" width="136" height="5" fill="#d4c7ac"/>
-        <rect x="34" y="24" width="116" height="24" fill="#4c535c"/>
-        <g fill="#f2ead9">
-          <rect x="38" y="24" width="6" height="24"/><rect x="52" y="24" width="6" height="24"/>
-          <rect x="66" y="24" width="6" height="24"/><rect x="80" y="24" width="6" height="24"/>
-          <rect x="94" y="24" width="6" height="24"/><rect x="108" y="24" width="6" height="24"/>
-          <rect x="122" y="24" width="6" height="24"/><rect x="136" y="24" width="6" height="24"/>
-        </g>
-        <!-- Blue Coalition Swing Band -->
-        <rect y="50" width="243" height="12" fill="#1d5da8"/>
-        <rect x="188" y="50" width="55" height="12" fill="#b82820"/>
-        <text x="94" y="58.5" text-anchor="middle" fill="#ffffff" font-family="Noto Sans, sans-serif" font-size="8" font-weight="800">COALITION SWEEP · 12 YRS ENDED</text>
-      `;
-      break;
-    case "gaza":
-      inner = `
-        <rect width="243" height="62" fill="#d89d79"/>
-        <rect y="30" width="243" height="32" fill="#e9c4a4"/>
-        <!-- Damaged Horizon Buildings -->
-        <polygon points="0,52 0,24 22,24 28,32 42,26 42,52" fill="#73665c"/>
-        <polygon points="184,52 184,22 206,22 212,30 226,18 243,24 243,52" fill="#695d54"/>
-        <!-- Street -->
-        <rect y="50" width="243" height="12" fill="#a89884"/>
-        <!-- MSF Clinic Building -->
-        <rect x="64" y="18" width="102" height="34" fill="#f3eee3" stroke="#9e9280" stroke-width="1"/>
-        <rect x="64" y="18" width="102" height="5" fill="#b82820"/>
-        <!-- Closed Iron Gate & Shutters -->
-        <rect x="74" y="30" width="20" height="14" fill="#6b727a"/>
-        <rect x="136" y="30" width="20" height="14" fill="#6b727a"/>
-        <rect x="103" y="30" width="24" height="22" fill="#4e555e"/>
-        <line x1="109" y1="30" x2="109" y2="52" stroke="#8c939c" stroke-width="1"/>
-        <line x1="115" y1="30" x2="115" y2="52" stroke="#8c939c" stroke-width="1"/>
-        <line x1="121" y1="30" x2="121" y2="52" stroke="#8c939c" stroke-width="1"/>
-        <!-- Red Medical Cross Sign -->
-        <rect x="107" y="9" width="16" height="14" fill="#ffffff" stroke="#b82820" stroke-width="1"/>
-        <rect x="113" y="11" width="4" height="10" fill="#b82820"/>
-        <rect x="110" y="14" width="10" height="4" fill="#b82820"/>
-        <!-- Two Medic Silhouettes -->
-        <circle cx="52" cy="41" r="2.6" fill="#2c333b"/><rect x="49" y="44" width="6" height="10" fill="#fbf8f1"/>
-        <circle cx="176" cy="41" r="2.6" fill="#2c333b"/><rect x="173" y="44" width="6" height="10" fill="#fbf8f1"/>
-      `;
-      break;
-    case "kyiv":
-      inner = `
-        <rect width="243" height="62" fill="#1a293d"/>
-        <rect y="36" width="243" height="26" fill="#2a3e57"/>
-        <!-- Distant Orange Strike Glow -->
-        <circle cx="196" cy="42" r="14" fill="#c25224"/>
-        <circle cx="196" cy="44" r="7" fill="#f0a83a"/>
-        <!-- Kyiv Skyline & Golden Domes Silhouette -->
-        <rect x="0" y="42" width="243" height="20" fill="#131d2b"/>
-        <rect x="28" y="28" width="20" height="18" fill="#1e2d40"/>
-        <path d="M33,28 Q38,18 43,28 Z" fill="#d9aa3f"/>
-        <rect x="54" y="24" width="26" height="22" fill="#182536"/>
-        <rect x="150" y="30" width="24" height="16" fill="#182536"/>
-        <rect x="210" y="26" width="22" height="20" fill="#182536"/>
-        <!-- Steel Power Pylon Foreground -->
-        <polygon points="104,62 114,10 120,10 130,62" fill="none" stroke="#93a5b8" stroke-width="2"/>
-        <line x1="94" y1="20" x2="140" y2="20" stroke="#93a5b8" stroke-width="2"/>
-        <line x1="98" y1="32" x2="136" y2="32" stroke="#93a5b8" stroke-width="1.8"/>
-        <line x1="108" y1="32" x2="126" y2="54" stroke="#93a5b8" stroke-width="1.2"/>
-        <line x1="126" y1="32" x2="108" y2="54" stroke="#93a5b8" stroke-width="1.2"/>
-        <!-- Broken Power Wires & Sparks -->
-        <path d="M0,24 Q48,34 94,20" fill="none" stroke="#64788c" stroke-width="1.2"/>
-        <path d="M140,20 Q162,28 172,44" fill="none" stroke="#64788c" stroke-width="1.2"/>
-        <polygon points="139,17 146,13 142,21 149,21 140,28 142,21" fill="#f7cf4d"/>
-      `;
-      break;
-    case "seasia":
-      inner = `
-        <rect width="243" height="62" fill="#3a5570"/>
-        <rect y="36" width="243" height="26" fill="#6b89a3"/>
-        <rect y="50" width="243" height="12" fill="#4c555e"/>
-        <!-- Hyperscale AI Data Centre Hall -->
-        <rect x="34" y="18" width="132" height="34" fill="#d8dfe6" stroke="#2c3e50" stroke-width="1.2"/>
-        <rect x="42" y="24" width="26" height="22" fill="#1c3042"/>
-        <rect x="74" y="24" width="26" height="22" fill="#1c3042"/>
-        <rect x="106" y="24" width="26" height="22" fill="#1c3042"/>
-        <!-- Glowing Teal Server Rack Rows -->
-        <g fill="#32a89c">
-          <rect x="45" y="27" width="20" height="2"/><rect x="45" y="32" width="20" height="2"/><rect x="45" y="37" width="20" height="2"/>
-          <rect x="77" y="27" width="20" height="2"/><rect x="77" y="32" width="20" height="2"/><rect x="77" y="37" width="20" height="2"/>
-          <rect x="109" y="27" width="20" height="2"/><rect x="109" y="32" width="20" height="2"/><rect x="109" y="37" width="20" height="2"/>
-        </g>
-        <!-- Halted Yellow Tower Crane -->
-        <rect x="192" y="8" width="5" height="44" fill="#d99d34"/>
-        <rect x="150" y="10" width="76" height="4" fill="#d99d34"/>
-        <line x1="158" y1="14" x2="158" y2="30" stroke="#1d2833" stroke-width="1.2"/>
-        <rect x="151" y="30" width="14" height="8" fill="#b82820"/>
-        <!-- Stop / Freeze Barrier -->
-        <rect x="138" y="42" width="38" height="10" rx="2" fill="#b82820"/>
-        <text x="157" y="49.5" text-anchor="middle" fill="#ffffff" font-family="Noto Sans, sans-serif" font-size="7.5" font-weight="800">HALTED</text>
-      `;
-      break;
-    case "opec":
-      inner = `
-        <rect width="243" height="62" fill="#1f344d"/>
-        <rect y="38" width="243" height="24" fill="#2b4563"/>
-        <!-- Oil Pumpjack Silhouette Left -->
-        <polygon points="34,56 43,26 52,56" fill="none" stroke="#c89f54" stroke-width="2"/>
-        <line x1="22" y1="30" x2="64" y2="18" stroke="#e5b85c" stroke-width="3"/>
-        <path d="M60,15 Q69,20 62,27" fill="none" stroke="#e5b85c" stroke-width="2.8"/>
-        <line x1="63" y1="26" x2="63" y2="56" stroke="#c89f54" stroke-width="1.5"/>
-        <!-- Vienna Ministerial Conference Room Table (Perspective Trapezoid) -->
-        <rect x="86" y="10" width="96" height="16" fill="#2e4a6b" stroke="#5c7b9e" stroke-width="0.8"/>
-        <text x="134" y="20.5" text-anchor="middle" fill="#dce7f2" font-family="Noto Sans, sans-serif" font-size="7.5" font-weight="800" letter-spacing="0.8">42ND OPEC+ VIENNA</text>
-        <!-- Delegates Behind Table -->
-        <g fill="#f0e8d8">
-          <circle cx="100" cy="35" r="3"/><rect x="96" y="38" width="8" height="5" fill="#d9ceb8"/>
-          <circle cx="117" cy="34" r="3"/><rect x="113" y="37" width="8" height="6" fill="#d9ceb8"/>
-          <circle cx="134" cy="34" r="3.2"/><rect x="130" y="37" width="8" height="6" fill="#f5cc5c"/>
-          <circle cx="151" cy="34" r="3"/><rect x="147" y="37" width="8" height="6" fill="#d9ceb8"/>
-          <circle cx="168" cy="35" r="3"/><rect x="164" y="38" width="8" height="5" fill="#d9ceb8"/>
-        </g>
-        <!-- Mahogany Ministerial Table -->
-        <polygon points="84,42 184,42 192,56 76,56" fill="#8f5c38"/>
-        <rect x="76" y="54" width="116" height="8" fill="#6b4226"/>
-        <g fill="#f7f3e9">
-          <rect x="97" y="45" width="7" height="2.5"/><rect x="114" y="45" width="7" height="2.5"/>
-          <rect x="131" y="45" width="7" height="2.5"/><rect x="148" y="45" width="7" height="2.5"/>
-          <rect x="165" y="45" width="7" height="2.5"/>
-        </g>
-        <!-- Crisp Brent Price Callout Barrel -->
-        <rect x="197" y="13" width="38" height="38" rx="3" fill="#b82820"/>
-        <line x1="197" y1="23" x2="235" y2="23" stroke="#851c16" stroke-width="2"/>
-        <line x1="197" y1="41" x2="235" y2="41" stroke="#851c16" stroke-width="2"/>
-        <text x="216" y="35" text-anchor="middle" fill="#f7d354" font-family="Noto Sans, sans-serif" font-size="8.2" font-weight="800">$95.44</text>
-      `;
-      break;
-    case "quito":
-      inner = `
-        <rect width="243" height="62" fill="#5e7182"/>
-        <!-- Andean Pichincha Peaks -->
-        <polygon points="0,46 38,16 78,34 128,14 176,34 214,20 243,38 243,46" fill="#465c52"/>
-        <!-- Quito Terracotta Roofs -->
-        <rect x="20" y="32" width="36" height="14" fill="#e6dcc6"/>
-        <polygon points="16,32 38,22 60,32" fill="#b84a32"/>
-        <rect x="174" y="30" width="46" height="16" fill="#e6dcc6"/>
-        <polygon points="170,30 197,20 224,30" fill="#b84a32"/>
-        <!-- Floodwater -->
-        <rect y="45" width="243" height="17" fill="#3a6680"/>
-        <rect x="16" y="53" width="42" height="2" fill="#7aa4bd"/>
-        <rect x="156" y="55" width="54" height="2" fill="#7aa4bd"/>
-        <!-- Elevated Wooden Walkway & Dry Polling Booth -->
-        <rect x="64" y="46" width="110" height="4" fill="#8f6542"/>
-        <rect x="74" y="50" width="4" height="8" fill="#5e4129"/>
-        <rect x="116" y="50" width="4" height="8" fill="#5e4129"/>
-        <rect x="158" y="50" width="4" height="8" fill="#5e4129"/>
-        <rect x="92" y="20" width="54" height="26" fill="#fbf8f1" stroke="#2c3e50" stroke-width="1.2"/>
-        <rect x="92" y="20" width="54" height="6" fill="#f0c430"/>
-        <rect x="92" y="26" width="54" height="3" fill="#1d5da8"/>
-        <rect x="92" y="29" width="54" height="3" fill="#b82820"/>
-        <rect x="112" y="35" width="14" height="11" fill="#2c4a6b"/>
-        <!-- Voters Crossing Plank -->
-        <circle cx="78" cy="36" r="2.6" fill="#1f2933"/><rect x="75.5" y="39" width="5" height="7" fill="#b82820"/>
-        <circle cx="158" cy="36" r="2.6" fill="#1f2933"/><rect x="155.5" y="39" width="5" height="7" fill="#1d5da8"/>
-        <!-- Diagonal El Nino Rain Streaks -->
-        <g stroke="#c6dbe8" stroke-width="1.1">
-          <line x1="28" y1="4" x2="20" y2="18"/><line x1="68" y1="6" x2="60" y2="20"/>
-          <line x1="112" y1="4" x2="104" y2="18"/><line x1="158" y1="6" x2="150" y2="20"/>
-          <line x1="204" y1="4" x2="196" y2="18"/><line x1="230" y1="8" x2="222" y2="22"/>
-        </g>
-      `;
-      break;
-    case "nasa":
-      inner = `
-        <rect width="243" height="62" fill="#386a99"/>
-        <rect y="32" width="243" height="30" fill="#89b5d6"/>
-        <!-- Atlantic Coast & Cape Scrub -->
-        <rect y="50" width="243" height="12" fill="#265475"/>
-        <polygon points="0,62 0,48 92,48 118,54 118,62" fill="#3c6b49"/>
-        <!-- SLC-40 Launch Tower -->
-        <rect x="88" y="16" width="10" height="34" fill="none" stroke="#4b5563" stroke-width="1.8"/>
-        <line x1="88" y1="24" x2="98" y2="32" stroke="#4b5563" stroke-width="1.2"/>
-        <line x1="98" y1="24" x2="88" y2="32" stroke="#4b5563" stroke-width="1.2"/>
-        <line x1="98" y1="20" x2="114" y2="20" stroke="#4b5563" stroke-width="1.6"/>
-        <!-- Falcon 9 + Cygnus XL Liftoff -->
-        <path d="M124,6 L128,14 L128,40 L120,40 L120,14 Z" fill="#f7f5f0"/>
-        <rect x="120" y="24" width="8" height="3" fill="#1b2c42"/>
-        <!-- Bright Ignition Exhaust Plume -->
-        <polygon points="120,40 128,40 135,58 113,58" fill="#eb6c24"/>
-        <polygon points="122,40 126,40 130,54 118,54" fill="#f7d354"/>
-        <!-- Steam Clouds -->
-        <circle cx="104" cy="56" r="8" fill="#f2efe8"/>
-        <circle cx="144" cy="56" r="9" fill="#f2efe8"/>
-        <circle cx="158" cy="59" r="7" fill="#e6e1d5"/>
-        <!-- Orbital Arc -->
-        <path d="M138,14 Q188,8 228,24" fill="none" stroke="#f7d354" stroke-width="1.2" stroke-dasharray="3,3"/>
-        <rect x="218" y="21" width="12" height="5" fill="#f7f5f0"/>
-      `;
-      break;
-    case "kamchatka":
-      inner = `
-        <rect width="243" height="62" fill="#5b7f9c"/>
-        <rect y="30" width="243" height="32" fill="#9bb8ce"/>
-        <!-- Twin Snow-Capped Kamchatka Volcanoes -->
-        <polygon points="8,44 64,10 120,44" fill="#415263"/>
-        <polygon points="48,20 64,10 80,20 72,22 64,17 56,22" fill="#f5f4f0"/>
-        <polygon points="88,44 134,16 180,44" fill="#324150"/>
-        <polygon points="121,24 134,16 147,24 140,26 134,22 128,26" fill="#f5f4f0"/>
-        <!-- Deep Pacific Bay -->
-        <rect y="43" width="243" height="19" fill="#214461"/>
-        <!-- Concentric Seismic Epicenter Rings -->
-        <circle cx="198" cy="48" r="16" fill="none" stroke="#e86248" stroke-width="1.4"/>
-        <circle cx="198" cy="48" r="10" fill="none" stroke="#f5b841" stroke-width="1.5"/>
-        <circle cx="198" cy="48" r="4" fill="#b82820"/>
-        <!-- Crisp White Seismograph Trace -->
-        <polyline points="8,54 58,54 66,48 72,59 78,44 84,60 90,48 96,56 104,54 166,54" fill="none" stroke="#f7f3e9" stroke-width="1.6"/>
-      `;
-      break;
-    case "beijing":
-      inner = `
-        <rect width="243" height="62" fill="#8fa6ba"/>
-        <rect y="46" width="243" height="16" fill="#2c4c66"/>
-        <!-- Quay Deck -->
-        <rect y="42" width="243" height="6" fill="#636970"/>
-        <!-- Towering Crimson Gantry Cranes -->
-        <g stroke="#b82820" stroke-width="2.2" fill="none">
-          <line x1="58" y1="42" x2="66" y2="10"/><line x1="78" y1="42" x2="70" y2="10"/>
-          <line x1="42" y1="14" x2="112" y2="14"/>
-          <line x1="158" y1="42" x2="166" y2="10"/><line x1="178" y1="42" x2="170" y2="10"/>
-          <line x1="142" y1="14" x2="212" y2="14"/>
-        </g>
-        <!-- Stacked Cargo Containers -->
-        <rect x="26" y="30" width="24" height="12" fill="#c24832"/>
-        <rect x="52" y="30" width="24" height="12" fill="#2a4d6e"/>
-        <rect x="78" y="30" width="24" height="12" fill="#d99a36"/>
-        <rect x="38" y="19" width="24" height="11" fill="#2f7365"/>
-        <rect x="128" y="30" width="24" height="12" fill="#2a4d6e"/>
-        <rect x="154" y="30" width="24" height="12" fill="#c24832"/>
-        <rect x="180" y="30" width="24" height="12" fill="#2f7365"/>
-        <rect x="142" y="19" width="24" height="11" fill="#d99a36"/>
-        <!-- Tariff Callout Badge -->
-        <rect x="190" y="8" width="46" height="14" rx="2" fill="#1b2c42"/>
-        <text x="213" y="17.5" text-anchor="middle" fill="#f7d354" font-family="Noto Sans, sans-serif" font-size="8" font-weight="800">+20–35%</text>
-      `;
-      break;
-    case "dhaka":
-      inner = `
-        <rect width="243" height="62" fill="#deb985"/>
-        <rect y="44" width="243" height="18" fill="#7d766b"/>
-        <!-- Jatiya Sangsad (National Parliament) Geometric Silhouette -->
-        <rect x="52" y="14" width="138" height="32" fill="#8f897e"/>
-        <rect x="84" y="8" width="74" height="38" fill="#a8a296"/>
-        <circle cx="121" cy="24" r="9" fill="#524e47"/>
-        <polygon points="62,36 72,20 82,36" fill="#524e47"/>
-        <polygon points="160,36 170,20 180,36" fill="#524e47"/>
-        <!-- Bangladesh Flag Accent -->
-        <rect x="198" y="14" width="26" height="16" fill="#1d6a49"/>
-        <circle cx="210" cy="22" r="5" fill="#c22920"/>
-        <rect x="196" y="12" width="2" height="34" fill="#3a3d42"/>
-        <!-- Security Barricades on Avenue -->
-        <g fill="#c22920" stroke="#f7f3e9" stroke-width="1">
-          <rect x="34" y="45" width="34" height="8"/>
-          <rect x="98" y="45" width="44" height="8"/>
-          <rect x="168" y="45" width="38" height="8"/>
-        </g>
-        <g fill="#1b2c42">
-          <circle cx="80" cy="43" r="3"/><rect x="77" y="46" width="6" height="11"/>
-          <circle cx="154" cy="43" r="3"/><rect x="151" y="46" width="6" height="11"/>
-        </g>
-      `;
-      break;
-    case "juba":
-      inner = `
-        <rect width="243" height="62" fill="#8bb7d4"/>
-        <rect y="38" width="243" height="24" fill="#bf7a4b"/>
-        <!-- Civic Registration Hall -->
-        <rect x="56" y="20" width="114" height="26" fill="#efe6d3" stroke="#8c7a62" stroke-width="1"/>
-        <polygon points="50,20 113,8 176,20" fill="#a34730"/>
-        <rect x="98" y="30" width="24" height="16" fill="#3d4c5c"/>
-        <!-- South Sudan Flag Banner -->
-        <rect x="64" y="25" width="24" height="4" fill="#1a1a1a"/>
-        <rect x="64" y="29" width="24" height="4" fill="#b82820"/>
-        <rect x="64" y="33" width="24" height="4" fill="#227a4d"/>
-        <polygon points="64,25 74,31 64,37" fill="#1d5da8"/>
-        <!-- Acacia / Palm Silhouettes -->
-        <rect x="28" y="24" width="3" height="24" fill="#5c4532"/>
-        <ellipse cx="29.5" cy="22" rx="14" ry="5" fill="#386e46"/>
-        <rect x="206" y="22" width="3" height="26" fill="#5c4532"/>
-        <ellipse cx="207.5" cy="20" rx="16" ry="5" fill="#386e46"/>
-        <!-- Citizens Queuing -->
-        <g fill="#1d2c3f">
-          <circle cx="144" cy="41" r="2.8"/><rect x="141" y="44" width="6" height="12"/>
-          <circle cx="158" cy="41" r="2.8"/><rect x="155" y="44" width="6" height="12"/>
-          <circle cx="172" cy="41" r="2.8"/><rect x="169" y="44" width="6" height="12"/>
-          <circle cx="186" cy="41" r="2.8"/><rect x="183" y="44" width="6" height="12"/>
-        </g>
-      `;
-      break;
-    case "kunar":
-      inner = `
-        <rect width="243" height="62" fill="#d4c0a3"/>
-        <!-- Hindu Kush Mountain Ridges -->
-        <polygon points="0,42 42,14 96,34 152,12 204,30 243,18 243,42" fill="#827059"/>
-        <polygon points="0,46 68,26 128,40 192,24 243,38 243,46" fill="#695a47"/>
-        <!-- Valley Road -->
-        <rect y="45" width="243" height="17" fill="#b39f84"/>
-        <!-- Mud-brick School & Damaged Depot -->
-        <rect x="28" y="28" width="68" height="18" fill="#e6d6bc" stroke="#8f7c62" stroke-width="1"/>
-        <rect x="36" y="34" width="8" height="7" fill="#4f483e"/>
-        <rect x="50" y="34" width="8" height="7" fill="#4f483e"/>
-        <rect x="64" y="34" width="8" height="7" fill="#4f483e"/>
-        <rect x="78" y="34" width="10" height="12" fill="#5e4b3a"/>
-        <!-- Damaged Adjacent Depot & Rising Dust Cloud -->
-        <polygon points="104,46 104,34 122,38 134,32 146,46" fill="#9c8b73"/>
-        <circle cx="122" cy="24" r="9" fill="#82807d"/>
-        <circle cx="134" cy="18" r="11" fill="#9c9995"/>
-        <!-- Humanitarian Aid / Ambulance Vehicle -->
-        <rect x="166" y="38" width="34" height="13" rx="2" fill="#f7f5f0" stroke="#2c4a6b" stroke-width="1"/>
-        <rect x="190" y="40" width="8" height="5" fill="#5d8cb3"/>
-        <rect x="176" y="41" width="3" height="7" fill="#b82820"/>
-        <rect x="174" y="43" width="7" height="3" fill="#b82820"/>
-        <circle cx="174" cy="52" r="3" fill="#2c333b"/>
-        <circle cx="192" cy="52" r="3" fill="#2c333b"/>
-        <!-- Explicit Day Marker Chip on Kunar -->
-        <rect x="161" y="6" width="76" height="13" rx="2" fill="#4f4236"/>
-        <text x="199" y="15" text-anchor="middle" fill="#f7e4b5" font-family="Noto Sans, sans-serif" font-size="7.1" font-weight="800">SAT BLAST · SUN</text>
-      `;
-      break;
-  }
-  return `<svg viewBox="0 0 243 62" width="243" height="62" xmlns="http://www.w3.org/2000/svg">
-    ${inner}
-    <circle cx="12" cy="12" r="8.5" fill="#b82820" stroke="#fbf8f1" stroke-width="1.3"/>
-    <text x="12" y="15.2" text-anchor="middle" fill="#ffffff" font-family="Noto Sans, sans-serif" font-size="9.5" font-weight="800">${id}</text>
-  </svg>`;
-}
-
-// ============================================================================
-// WORLD MAP GENERATOR (300 x 122 · CLEAN CONTINENTS + 15 NON-OVERLAPPING PINS)
-// ============================================================================
-
-const MAP_W = 286;
-const MAP_H = 118;
-
-function project(lat: number, lon: number): [number, number] {
-  // Lon -168..+185 -> 0..286, Lat +75..-56 -> 0..118
-  const x = ((lon + 168) / 353) * MAP_W;
-  const y = ((75 - lat) / 131) * MAP_H;
-  return [x, y];
-}
-
-function polyPath(coords: Array<[number, number]>): string {
-  return (
-    coords
-      .map(([lat, lon], idx) => {
-        const [x, y] = project(lat, lon);
-        return `${idx === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(" ") + " Z"
-  );
-}
-
-// Accurate simplified landmass outlines (Greenland capped <=73N; NZ North & South distinct!)
-const LANDMASSES: Array<Array<[number, number]>> = [
-  // North America
-  [
-    [70, -162], [70, -135], [64, -120], [60, -94], [62, -77], [53, -56], [44, -64],
-    [35, -75], [25, -80], [29, -85], [26, -97], [19, -96], [21, -87], [15, -84],
-    [9, -78], [8, -83], [16, -95], [23, -106], [32, -117], [48, -125], [60, -148], [60, -164],
-  ],
-  // Greenland (capped <= 73N so zero top-edge clip)
-  [[72.5, -52], [73, -24], [67, -28], [60, -44], [66, -54]],
-  // Cuba / Caribbean
-  [[22.5, -84], [21.5, -74], [20, -76], [21.5, -83]],
-  // South America
-  [
-    [11, -74], [10, -62], [4, -51], [-5, -35], [-22, -41], [-35, -54], [-53, -68],
-    [-54, -73], [-38, -73], [-18, -71], [-4, -81], [6, -78],
-  ],
-  // Europe + Scandinavia
-  [
-    [36, -9], [43, -9], [44, -2], [49, -4], [51, 2], [54, 9], [58, 5], [69, 17],
-    [70, 29], [66, 33], [60, 29], [54, 19], [47, 36], [42, 28], [37, 23], [40, 18],
-    [45, 13], [44, 8], [38, 15], [38, 12], [43, 5], [36, -5],
-  ],
-  // Great Britain & Ireland
-  [[58.5, -5], [57, -2], [51, 1.5], [50.5, -5], [55, -5]],
-  [[55, -10], [55, -6], [51.5, -6.5], [52, -10]],
-  // Africa
-  [
-    [35, -6], [37, 10], [31, 16], [31, 32], [22, 37], [12, 44], [11, 51], [2, 45],
-    [-10, 40], [-25, 34], [-34, 20], [-34, 18], [-18, 12], [-5, 12], [4, 9], [5, -4],
-    [15, -17], [28, -13],
-  ],
-  // Madagascar
-  [[-12, 49], [-16, 50], [-25, 47], [-25, 44], [-15, 46]],
-  // Asia (mainland + Arabia + India + SE Asia + Kamchatka)
-  [
-    [66, 33], [72, 70], [72, 115], [68, 150], [66, 178], [60, 166], [51, 156],
-    [59, 154], [54, 138], [43, 134], [38, 128], [35, 129], [39, 121], [31, 122],
-    [22, 114], [20, 106], [10, 109], [12, 102], [2, 103], [8, 98], [17, 96],
-    [22, 90], [16, 81], [8, 77], [22, 69], [25, 62], [26, 56], [22, 59], [13, 45],
-    [28, 35], [36, 36], [41, 29], [42, 41], [47, 38], [56, 38],
-  ],
-  // Japan
-  [[44, 144], [41, 141], [35, 140], [32, 131], [35, 132], [41, 140]],
-  // Taiwan
-  [[25.3, 121.5], [22.0, 120.8], [22.4, 120.2], [25.0, 121.0]],
-  // Philippines
-  [[18.5, 121], [14, 123], [7, 126], [7, 122], [15, 120]],
-  // Indonesia (Sumatra, Java, Borneo)
-  [[5, 95], [-5, 105], [-6, 104], [4, 94]],
-  [[-6, 106], [-8, 115], [-9, 114], [-7, 106]],
-  [[6, 117], [1, 118], [-3, 116], [-3, 110], [2, 109]],
-  // New Guinea
-  [[-1, 131], [-5, 141], [-10, 150], [-8, 142], [-4, 133]],
-  // Australia
-  [
-    [-12, 131], [-11, 142], [-19, 147], [-28, 153], [-38, 150], [-38, 141],
-    [-34, 135], [-32, 128], [-34, 115], [-22, 114], [-15, 124],
-  ],
-  // Tasmania
-  [[-41, 145], [-41, 148], [-43.5, 147], [-43, 145]],
-  // New Zealand North Island (distinct from South Island across Cook Strait!)
-  [[-34.5, 173], [-37.5, 178.5], [-41.2, 175.3], [-41.1, 174.7], [-39.0, 174.0]],
-  // New Zealand South Island
-  [[-41.5, 173.8], [-44.0, 172.0], [-46.6, 168.5], [-45.8, 166.6], [-42.2, 171.2]],
-];
-
-interface MapPin {
-  id: number;
-  label: string;
-  x: number;
-  y: number;
-  isHero: boolean;
-}
-
-function buildMapPins(): { pins: MapPin[]; minPinPx: number; minPair: string } {
-  const raw: MapPin[] = [
-    ...HEROES.map((h) => {
-      const [px, py] = project(h.lat, h.lon);
-      const [ox, oy] = h.pinOffset || [0, 0];
-      return { id: h.id, label: h.pinLabel, x: px + ox, y: py + oy, isHero: true };
-    }),
-    ...CARDS.map((c) => {
-      const [px, py] = project(c.lat, c.lon);
-      const [ox, oy] = c.pinOffset || [0, 0];
-      return { id: c.id, label: c.pinLabel, x: px + ox, y: py + oy, isHero: false };
-    }),
-  ];
-
-  let minPinPx = Infinity;
-  let minPair = "";
-  for (let i = 0; i < raw.length; i++) {
-    for (let j = i + 1; j < raw.length; j++) {
-      const dx = raw[i].x - raw[j].x;
-      const dy = raw[i].y - raw[j].y;
-      const d = Math.hypot(dx, dy);
-      if (d < minPinPx) {
-        minPinPx = d;
-        minPair = `#${raw[i].id}(${raw[i].label})-#${raw[j].id}(${raw[j].label})`;
-      }
+function computeStats() {
+  const all = [...FEATURED, ...WIRE];
+  const ids = all.map((s) => s.id);
+  for (let i = 0; i < ids.length; i++) {
+    if (ids[i] !== i + 1) {
+      throw new Error(`Story IDs must be contiguous 1..${ids.length}, got ${ids[i]} at index ${i}`);
     }
   }
-  return { pins: raw, minPinPx, minPair };
-}
 
-function svgWorldMap(pins: MapPin[]): string {
-  const landSvg = LANDMASSES.map(
-    (poly) => `<path d="${polyPath(poly)}" fill="#d6ceb9" stroke="#a69d88" stroke-width="0.65"/>`
-  ).join("");
-
-  // Subtle equator & tropics reference lines
-  const [, eqY] = project(0, 0);
-  const [, tNY] = project(30, 0);
-  const [, tSY] = project(-30, 0);
-
-  const pinSvg = pins
-    .map((p) => {
-      const r = p.isHero ? 6.0 : 5.4;
-      const fill = p.isHero ? "#b82820" : "#1f3552";
-      const fs = p.id >= 10 ? 6.6 : 7.2;
-      return `<g>
-        <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r}" fill="${fill}" stroke="#fbf8f1" stroke-width="1.25"/>
-        <text x="${p.x.toFixed(1)}" y="${(p.y + 2.4).toFixed(1)}" text-anchor="middle" fill="#ffffff" font-family="Noto Sans, sans-serif" font-size="${fs}" font-weight="800">${p.id}</text>
-      </g>`;
-    })
-    .join("");
-
-  return `<svg viewBox="0 0 ${MAP_W} ${MAP_H}" width="${MAP_W}" height="${MAP_H}" xmlns="http://www.w3.org/2000/svg">
-    <rect width="${MAP_W}" height="${MAP_H}" fill="#dde8ef"/>
-    <line x1="0" y1="${eqY.toFixed(1)}" x2="${MAP_W}" y2="${eqY.toFixed(1)}" stroke="#c2d4e0" stroke-width="0.7" stroke-dasharray="2,2"/>
-    <line x1="0" y1="${tNY.toFixed(1)}" x2="${MAP_W}" y2="${tNY.toFixed(1)}" stroke="#cbdae4" stroke-width="0.5"/>
-    <line x1="0" y1="${tSY.toFixed(1)}" x2="${MAP_W}" y2="${tSY.toFixed(1)}" stroke="#cbdae4" stroke-width="0.5"/>
-    ${landSvg}
-    ${pinSvg}
-  </svg>`;
-}
-
-// ============================================================================
-// HTML COMPOSITION (WITH OPTIONAL MODULE MASKING FOR BYTE-BUDGET AUDITING)
-// ============================================================================
-
-function esc(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-function badgeClass(b: Badge): string {
-  if (b === "OFFICIAL") return "b-off";
-  if (b === "REPORTED") return "b-rpt";
-  return "b-clm";
-}
-
-function badgeShort(b: Badge): string {
-  if (b === "OFFICIAL") return "OFF";
-  if (b === "REPORTED") return "RPT";
-  return "CLM";
-}
-
-interface AuditStats {
-  totalStories: number;
-  regionCounts: Record<Region, number>;
-  badgeCounts: Record<Badge, number>;
-  beatCounts: Record<string, number>;
-  scenes: number;
-  digestCount: number;
-  minPinPx: number;
-  minPair: string;
-}
-
-function computeStats(): { stats: AuditStats; pins: MapPin[] } {
-  const all = [
-    ...HEROES.map((h) => ({ region: h.region, badge: h.badge, beat: h.beat })),
-    ...CARDS.map((c) => ({ region: c.region, badge: c.badge, beat: c.beat })),
-    ...DIGEST.map((d) => ({ region: d.region, badge: d.badge, beat: d.beat })),
-  ];
-
-  const regionCounts = {} as Record<Region, number>;
-  for (const r of REGION_ORDER) regionCounts[r] = 0;
   const badgeCounts: Record<Badge, number> = { OFFICIAL: 0, REPORTED: 0, CLAIM: 0 };
-  const beatCounts: Record<string, number> = {};
+  const regionCounts: Record<string, number> = {};
+  const beats = new Set<string>();
 
-  for (const item of all) {
-    regionCounts[item.region] = (regionCounts[item.region] || 0) + 1;
-    badgeCounts[item.badge] += 1;
-    beatCounts[item.beat] = (beatCounts[item.beat] || 0) + 1;
+  for (const r of REGION_ORDER) regionCounts[r.key] = 0;
+  for (const s of all) {
+    badgeCounts[s.badge]++;
+    regionCounts[s.region] = (regionCounts[s.region] || 0) + 1;
+    beats.add(s.beat);
   }
 
-  const { pins, minPinPx, minPair } = buildMapPins();
+  // Verify every KPI references an existing story and its token appears in headline or body
+  for (const k of KPIS) {
+    const story = FEATURED.find((f) => f.id === k.storyId);
+    if (!story) throw new Error(`Orphan KPI ${k.value}: story #${k.storyId} not found`);
+    const hay = `${story.headline} ${story.body}`.toLowerCase();
+    if (!hay.includes(k.verifyToken.toLowerCase())) {
+      throw new Error(`KPI ${k.value} token "${k.verifyToken}" missing from story #${k.storyId}`);
+    }
+  }
+
+  // Verify zero ellipsis in wire
+  for (const w of WIRE) {
+    if (w.text.includes('...') || w.text.includes('…')) {
+      throw new Error(`Ellipsis found in wire #${w.id}: ${w.text}`);
+    }
+  }
+
   return {
-    pins,
-    stats: {
-      totalStories: all.length,
-      regionCounts,
-      badgeCounts,
-      beatCounts,
-      scenes: HEROES.length + CARDS.length,
-      digestCount: DIGEST.length,
-      minPinPx,
-      minPair,
-    },
+    total: all.length,
+    scenes: FEATURED.length,
+    alsoOn: WIRE.length,
+    regions: REGION_ORDER.length,
+    beats: beats.size,
+    badgeCounts,
+    regionCounts,
   };
 }
 
-function buildHtml(stage: number = 5): { html: string; stats: AuditStats } {
-  const { stats, pins } = computeStats();
-  const [spain, taiwan, hormuz] = HEROES;
+// ----------------------------------------------------------------------------
+// 3. FIFTEEN UNIQUE HANDCRAFTED FLAT-LITHOGRAPH EDITORIAL SVG SCENES
+//    Zero duplicated art; crisp flat editorial planes keep PNG size <= 220 KB.
+// ----------------------------------------------------------------------------
 
-  const regionPills = REGION_ORDER.map(
+function esc(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function pinCircle(n: number, isHero: boolean): string {
+  const fill = isHero ? '#b42318' : '#1b3149';
+  return `<g>
+    <circle cx="13" cy="13" r="9.5" fill="${fill}" stroke="#fcfaf5" stroke-width="1.6"/>
+    <text x="13" y="16.5" text-anchor="middle" font-family="Noto Sans, sans-serif" font-size="10" font-weight="800" fill="#ffffff">${n}</text>
+  </g>`;
+}
+
+function sceneSpainHero(): string {
+  // 288 x 116 flat-lithograph Palacio de las Cortes + Spanish flag + ballot box + voters
+  return `<svg viewBox="0 0 288 116" width="288" height="112" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+    <rect width="288" height="116" fill="#7baad0"/>
+    <rect y="64" width="288" height="52" fill="#d9cbb7"/>
+    <circle cx="252" cy="24" r="11" fill="#eab340"/>
+    <!-- Left & Right Palace Wings -->
+    <rect x="6" y="48" width="60" height="44" fill="#dfd5c3"/>
+    <rect x="222" y="48" width="60" height="44" fill="#dfd5c3"/>
+    <rect x="6" y="44" width="60" height="4" fill="#b9ad99"/>
+    <rect x="222" y="44" width="60" height="4" fill="#b9ad99"/>
+    <!-- Wing windows -->
+    <g fill="#465568">
+      <rect x="14" y="55" width="9" height="12"/><rect x="30" y="55" width="9" height="12"/><rect x="46" y="55" width="9" height="12"/>
+      <rect x="14" y="73" width="9" height="12"/><rect x="30" y="73" width="9" height="12"/><rect x="46" y="73" width="9" height="12"/>
+      <rect x="233" y="55" width="9" height="12"/><rect x="249" y="55" width="9" height="12"/><rect x="265" y="55" width="9" height="12"/>
+      <rect x="233" y="73" width="9" height="12"/><rect x="249" y="73" width="9" height="12"/><rect x="265" y="73" width="9" height="12"/>
+    </g>
+    <!-- Central Portico -->
+    <rect x="66" y="34" width="156" height="58" fill="#4b4740"/>
+    <polygon points="56,34 144,8 232,34" fill="#f3ede0"/>
+    <polygon points="68,31 144,12 220,31" fill="#ad2420"/>
+    <circle cx="144" cy="22" r="5.5" fill="#eab340"/>
+    <rect x="141.5" y="19.5" width="5" height="5" fill="#ad2420"/>
+    <rect x="64" y="34" width="160" height="5" fill="#ece4d3"/>
+    <!-- Six Fluted Columns -->
+    <g fill="#f3ede0">
+      <rect x="74" y="39" width="10" height="50"/><rect x="98" y="39" width="10" height="50"/>
+      <rect x="122" y="39" width="10" height="50"/><rect x="156" y="39" width="10" height="50"/>
+      <rect x="180" y="39" width="10" height="50"/><rect x="204" y="39" width="10" height="50"/>
+    </g>
+    <g fill="#d5cbb8">
+      <rect x="81" y="39" width="3" height="50"/><rect x="105" y="39" width="3" height="50"/>
+      <rect x="129" y="39" width="3" height="50"/><rect x="163" y="39" width="3" height="50"/>
+      <rect x="187" y="39" width="3" height="50"/><rect x="211" y="39" width="3" height="50"/>
+    </g>
+    <!-- Bronze Door -->
+    <rect x="135" y="54" width="18" height="35" fill="#6b4432"/>
+    <rect x="143.5" y="54" width="1" height="35" fill="#3a2319"/>
+    <!-- Grand Stairs & Twin Lions -->
+    <rect x="60" y="89" width="168" height="5" fill="#e6decb"/>
+    <rect x="52" y="94" width="184" height="5" fill="#cfc3ae"/>
+    <rect x="44" y="99" width="200" height="5" fill="#c1b39d"/>
+    <!-- Left & Right Lion Pedestals -->
+    <rect x="50" y="83" width="20" height="11" fill="#b4a690"/>
+    <path d="M53,83 L55,75 L63,75 L67,83 Z" fill="#6c5844"/>
+    <rect x="218" y="83" width="20" height="11" fill="#b4a690"/>
+    <path d="M221,83 L225,75 L233,75 L235,83 Z" fill="#6c5844"/>
+    <!-- Spanish Flag -->
+    <rect x="22" y="20" width="2.2" height="72" fill="#3c4652"/>
+    <rect x="24.2" y="23" width="32" height="6" fill="#c22229"/>
+    <rect x="24.2" y="29" width="32" height="10" fill="#f0c419"/>
+    <rect x="24.2" y="39" width="32" height="6" fill="#c22229"/>
+    <rect x="31" y="31" width="5" height="6" fill="#a82622"/>
+    <!-- Ballot Box & Voters in Foreground -->
+    <rect x="135" y="95" width="20" height="16" fill="#ffffff" stroke="#253344" stroke-width="1.3"/>
+    <rect x="139" y="98" width="12" height="2" fill="#1e293b"/>
+    <rect x="142" y="90" width="6" height="8" fill="#f7eedd" stroke="#ad2420" stroke-width="1"/>
+    <!-- Voter silhouettes -->
+    <circle cx="96" cy="90" r="3.4" fill="#1e3a5f"/>
+    <path d="M91,112 L92,94 L100,94 L101,112 Z" fill="#1e3a5f"/>
+    <circle cx="122" cy="91" r="3.3" fill="#8b2520"/>
+    <path d="M117,112 L119,95 L125,95 L128,101 L136,96 L126,112 Z" fill="#8b2520"/>
+    <circle cx="168" cy="90" r="3.4" fill="#23374d"/>
+    <path d="M164,112 L165,94 L171,94 L172,112 Z" fill="#23374d"/>
+    <circle cx="188" cy="92" r="3.2" fill="#2a6849"/>
+    <path d="M183,112 L185,96 L191,96 L193,112 Z" fill="#2a6849"/>
+    ${pinCircle(1, true)}
+  </svg>`;
+}
+
+function sceneTaiwanHero(): string {
+  // 236 x 98 Taipei 101 + cooling towers + 61.99% YES check + KMT/DPP seat bar
+  return `<svg viewBox="0 0 236 98" width="233" height="92" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+    <rect width="236" height="84" fill="#23425c"/>
+    <rect y="54" width="236" height="30" fill="#183044"/>
+    <!-- Distant Taipei hills -->
+    <path d="M0,62 L44,44 L96,58 L156,42 L236,56 L236,84 L0,84 Z" fill="#2d516e"/>
+    <!-- Nuclear cooling towers left -->
+    <path d="M12,84 L18,52 L34,52 L40,84 Z" fill="#cfd6dc"/>
+    <path d="M44,84 L48,60 L60,60 L64,84 Z" fill="#b7c2cb"/>
+    <circle cx="29" cy="45" r="7" fill="#e6edf2"/>
+    <circle cx="38" cy="40" r="5" fill="#e6edf2"/>
+    <circle cx="55" cy="54" r="5" fill="#dce5ec"/>
+    <!-- City skyline & Taipei 101 -->
+    <rect x="76" y="54" width="16" height="30" fill="#132535"/>
+    <rect x="96" y="42" width="18" height="42" fill="#1c364d"/>
+    <rect x="148" y="48" width="18" height="36" fill="#132535"/>
+    <rect x="170" y="56" width="16" height="28" fill="#1c364d"/>
+    <!-- Taipei 101 tower -->
+    <rect x="130" y="4" width="2" height="14" fill="#d9e4ec"/>
+    <rect x="125" y="18" width="12" height="9" fill="#2a697a"/>
+    <polygon points="122,27 140,27 138,37 124,37" fill="#2f798c"/>
+    <polygon points="122,37 140,37 138,47 124,47" fill="#2a697a"/>
+    <polygon points="122,47 140,47 138,57 124,57" fill="#2f798c"/>
+    <polygon points="122,57 140,57 138,67 124,67" fill="#2a697a"/>
+    <rect x="123" y="67" width="16" height="17" fill="#1f5363"/>
+    <g fill="#f0c441">
+      <rect x="128" y="30" width="6" height="2.2"/><rect x="128" y="40" width="6" height="2.2"/>
+      <rect x="128" y="50" width="6" height="2.2"/><rect x="128" y="60" width="6" height="2.2"/>
+    </g>
+    <!-- 61.99% YES emblem -->
+    <circle cx="204" cy="36" r="20" fill="#1f6f4a" stroke="#fcfaf5" stroke-width="2"/>
+    <path d="M195,36 L201,42 L214,28" fill="none" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="178" y="61" width="52" height="15" rx="2" fill="#102130"/>
+    <text x="204" y="71.5" text-anchor="middle" font-family="Noto Sans, sans-serif" font-size="8.6" font-weight="800" fill="#f7d358">61.99% YES</text>
+    <!-- Bottom Seat Split Bar (KMT 11 | DPP 10 | Ind 1) -->
+    <rect x="0" y="84" width="118" height="14" fill="#1d5b96"/>
+    <rect x="118" y="84" width="107" height="14" fill="#237a4b"/>
+    <rect x="225" y="84" width="11" height="14" fill="#5e6873"/>
+    <text x="59" y="94" text-anchor="middle" font-family="Noto Sans, sans-serif" font-size="8.2" font-weight="800" fill="#ffffff">KMT 11 SEATS</text>
+    <text x="171.5" y="94" text-anchor="middle" font-family="Noto Sans, sans-serif" font-size="8.2" font-weight="800" fill="#ffffff">DPP 10 SEATS</text>
+    <text x="230.5" y="94" text-anchor="middle" font-family="Noto Sans, sans-serif" font-size="8.2" font-weight="800" fill="#ffffff">1</text>
+    ${pinCircle(2, true)}
+  </svg>`;
+}
+
+function sceneHormuzHero(): string {
+  // 236 x 98 Strait of Hormuz dusk seascape + tanker fire claim + submerged mine + UNVERIFIED CLAIM tag
+  return `<svg viewBox="0 0 236 98" width="233" height="92" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+    <rect width="236" height="58" fill="#dfb68c"/>
+    <rect y="30" width="236" height="28" fill="#d39c70"/>
+    <!-- Coastal Headlands -->
+    <polygon points="0,58 0,39 38,44 76,58" fill="#7c5d47"/>
+    <polygon points="154,58 198,38 236,34 236,58" fill="#684c3a"/>
+    <!-- Sea -->
+    <rect y="58" width="236" height="40" fill="#1c4966"/>
+    <rect y="58" width="236" height="6" fill="#265b7d"/>
+    <!-- Smoke Plume -->
+    <path d="M106,42 Q122,12 184,8 L236,4 L236,19 Q168,20 132,46 Z" fill="#464c54"/>
+    <path d="M114,44 Q130,22 184,18 L236,16 L236,24 Q172,27 132,48 Z" fill="#636a73"/>
+    <!-- Flames -->
+    <polygon points="88,57 98,36 108,49 118,30 130,49 138,38 148,57" fill="#d9381e"/>
+    <polygon points="96,57 104,43 113,52 120,38 128,51 138,57" fill="#f59e0b"/>
+    <polygon points="105,57 115,46 125,57" fill="#fde047"/>
+    <!-- Tanker Hull -->
+    <polygon points="54,57 174,57 166,68 62,68" fill="#232c35"/>
+    <rect x="62" y="64" width="104" height="4" fill="#9c2c24"/>
+    <!-- Bridge Superstructure -->
+    <rect x="148" y="45" width="16" height="12" fill="#e8e2d5"/>
+    <rect x="151" y="48" width="10" height="3" fill="#2c3c4c"/>
+    <rect x="155" y="40" width="4" height="5" fill="#9c2c24"/>
+    <!-- Submerged Naval Mine + ? -->
+    <circle cx="34" cy="79" r="7.5" fill="#122634" stroke="#6293b3" stroke-width="1"/>
+    <g stroke="#122634" stroke-width="2">
+      <line x1="34" y1="68" x2="34" y2="90"/><line x1="23" y1="79" x2="45" y2="79"/>
+      <line x1="26" y1="71" x2="42" y2="87"/><line x1="42" y1="71" x2="26" y2="87"/>
+    </g>
+    <text x="34" y="82.5" text-anchor="middle" font-family="Noto Sans, sans-serif" font-size="9" font-weight="800" fill="#f59e0b">?</text>
+    <!-- Water reflections -->
+    <rect x="86" y="74" width="58" height="2.2" fill="#f59e0b"/>
+    <rect x="98" y="81" width="38" height="2" fill="#d9381e"/>
+    <rect x="166" y="78" width="44" height="1.5" fill="#5282a1"/>
+    <!-- Tag -->
+    <rect x="138" y="7" width="91" height="15" rx="2" fill="#a8241c"/>
+    <text x="183.5" y="17.5" text-anchor="middle" font-family="Noto Sans, sans-serif" font-size="8.2" font-weight="800" fill="#ffffff">UNVERIFIED CLAIM</text>
+    ${pinCircle(3, true)}
+  </svg>`;
+}
+
+function sceneCard(id: number): string {
+  // All 12 secondary scenes are 236 x 58 — 100% unique concrete editorial artwork
+  switch (id) {
+    case 4: // Melbourne Victoria Coalition landslide
+      return `<svg viewBox="0 0 236 58" width="234" height="60" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="236" height="45" fill="#7aa9d0"/>
+        <rect y="36" width="236" height="9" fill="#d8cfc0"/>
+        <!-- Melbourne CBD towers right -->
+        <rect x="162" y="10" width="16" height="35" fill="#314c69"/>
+        <rect x="182" y="18" width="14" height="27" fill="#466380"/>
+        <rect x="200" y="14" width="18" height="31" fill="#274059"/>
+        <!-- Parliament of Victoria colonnade -->
+        <rect x="24" y="14" width="128" height="7" fill="#efe8d9"/>
+        <rect x="28" y="21" width="120" height="24" fill="#3d444d"/>
+        <g fill="#f4eee1">
+          <rect x="34" y="21" width="6" height="24"/><rect x="46" y="21" width="6" height="24"/>
+          <rect x="58" y="21" width="6" height="24"/><rect x="70" y="21" width="6" height="24"/>
+          <rect x="82" y="21" width="6" height="24"/><rect x="94" y="21" width="6" height="24"/>
+          <rect x="106" y="21" width="6" height="24"/><rect x="118" y="21" width="6" height="24"/>
+          <rect x="130" y="21" width="6" height="24"/><rect x="142" y="21" width="6" height="24"/>
+        </g>
+        <!-- Coalition blue vs Labor red sweep bar -->
+        <rect y="45" width="180" height="13" fill="#1d5b96"/>
+        <rect x="180" y="45" width="56" height="13" fill="#b82924"/>
+        <text x="90" y="54.2" text-anchor="middle" font-family="Noto Sans, sans-serif" font-size="7.8" font-weight="800" fill="#ffffff">COALITION SWEEP · 12 YRS ENDED</text>
+        ${pinCircle(4, false)}
+      </svg>`;
+
+    case 5: // Gaza City MSF Clinic halt
+      return `<svg viewBox="0 0 236 58" width="234" height="60" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="236" height="58" fill="#d99b72"/>
+        <polygon points="0,46 0,24 38,18 68,30 68,46" fill="#7c6d60"/>
+        <polygon points="172,46 172,26 208,16 236,26 236,46" fill="#6e6055"/>
+        <rect y="45" width="236" height="13" fill="#9c8a79"/>
+        <!-- MSF Clinic Building -->
+        <rect x="64" y="16" width="108" height="31" fill="#f3eee4"/>
+        <rect x="64" y="14" width="108" height="3" fill="#b8aea0"/>
+        <!-- Red Cross Roof Plaque -->
+        <rect x="106" y="3" width="24" height="13" fill="#ffffff" stroke="#a8241c" stroke-width="1.2"/>
+        <rect x="116" y="5.5" width="4" height="8" fill="#c02820"/>
+        <rect x="114" y="7.5" width="8" height="4" fill="#c02820"/>
+        <!-- Windows & Closed Doors -->
+        <rect x="74" y="24" width="18" height="11" fill="#4f606e"/>
+        <rect x="144" y="24" width="18" height="11" fill="#4f606e"/>
+        <rect x="105" y="26" width="26" height="21" fill="#3a4550"/>
+        <line x1="118" y1="26" x2="118" y2="47" stroke="#c8c2b6" stroke-width="1.4"/>
+        <!-- Two white clinic banners/medics silhouettes -->
+        <circle cx="52" cy="36" r="2.6" fill="#2c353f"/>
+        <rect x="49.5" y="39" width="5" height="9" fill="#f7f4ee"/>
+        <circle cx="184" cy="36" r="2.6" fill="#2c353f"/>
+        <rect x="181.5" y="39" width="5" height="9" fill="#f7f4ee"/>
+        ${pinCircle(5, false)}
+      </svg>`;
+
+    case 6: // Kyiv Sunday power cuts
+      return `<svg viewBox="0 0 236 58" width="234" height="60" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="236" height="58" fill="#152233"/>
+        <rect y="45" width="236" height="13" fill="#0d1622"/>
+        <!-- Dark Kyiv blocks -->
+        <rect x="14" y="26" width="22" height="19" fill="#203147"/>
+        <rect x="40" y="22" width="18" height="23" fill="#1b2b40"/>
+        <rect x="64" y="30" width="24" height="15" fill="#203147"/>
+        <rect x="184" y="24" width="20" height="21" fill="#203147"/>
+        <rect x="208" y="30" width="18" height="15" fill="#1b2b40"/>
+        <!-- Distant Amber Horizon Glow -->
+        <path d="M168,45 Q186,25 204,45 Z" fill="#c94b1e"/>
+        <path d="M175,45 Q186,33 197,45 Z" fill="#f59e0b"/>
+        <!-- High-voltage Pylon Center -->
+        <g stroke="#7c90a6" stroke-width="1.6" fill="none">
+          <path d="M104,47 L116,8 L128,47"/>
+          <line x1="94" y1="18" x2="138" y2="18"/>
+          <line x1="99" y1="30" x2="133" y2="30"/>
+          <line x1="108" y1="30" x2="124" y2="18"/>
+          <line x1="124" y1="30" x2="108" y2="18"/>
+        </g>
+        <!-- Sagging & Snapped Power Lines + Electric Spark -->
+        <path d="M0,24 Q52,32 94,18" fill="none" stroke="#53687e" stroke-width="1.2"/>
+        <path d="M138,18 L156,34 L166,44" fill="none" stroke="#53687e" stroke-width="1.2"/>
+        <polygon points="140,12 144,18 150,15 145,21 149,26 142,22 138,26 140,20 135,17" fill="#fbbf24"/>
+        ${pinCircle(6, false)}
+      </svg>`;
+
+    case 7: // Bern, Switzerland — 4-question national referendum (NEW FEATURED SCENE!)
+      return `<svg viewBox="0 0 236 58" width="234" height="60" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="236" height="58" fill="#8cb4d8"/>
+        <!-- Snow-capped Swiss Alps -->
+        <polygon points="0,46 34,12 72,46" fill="#5e7a94"/>
+        <polygon points="34,12 22,25 32,23 38,27 46,24" fill="#f7fafc"/>
+        <polygon points="148,46 190,10 236,46" fill="#506c85"/>
+        <polygon points="190,10 176,24 188,21 196,26 205,22" fill="#f7fafc"/>
+        <rect y="45" width="236" height="13" fill="#3a6b48"/>
+        <!-- Bundeshaus Green Dome Center -->
+        <path d="M98,28 Q114,8 130,28 Z" fill="#3c7d6b"/>
+        <rect x="113" y="7" width="2" height="6" fill="#eab340"/>
+        <rect x="74" y="28" width="80" height="20" fill="#e8e0cf"/>
+        <g fill="#455566">
+          <rect x="82" y="33" width="7" height="9"/><rect x="95" y="33" width="7" height="9"/>
+          <rect x="110" y="33" width="8" height="15"/><rect x="126" y="33" width="7" height="9"/>
+          <rect x="139" y="33" width="7" height="9"/>
+        </g>
+        <!-- Swiss Red Flag with Crisp White Cross -->
+        <rect x="52" y="14" width="2" height="35" fill="#2c3742"/>
+        <rect x="54" y="16" width="18" height="18" fill="#d52b1e"/>
+        <rect x="61" y="19.5" width="4" height="11" fill="#ffffff"/>
+        <rect x="57.5" y="23" width="11" height="4" fill="#ffffff"/>
+        <!-- 4 Ballot Cards Right + 4 BILLS tag -->
+        <g fill="#ffffff" stroke="#1e354c" stroke-width="1">
+          <rect x="168" y="24" width="13" height="17"/><rect x="184" y="24" width="13" height="17"/>
+          <rect x="200" y="24" width="13" height="17"/><rect x="216" y="24" width="13" height="17"/>
+        </g>
+        <g font-family="Noto Sans, sans-serif" font-size="8.5" font-weight="800" fill="#1e354c" text-anchor="middle">
+          <text x="174.5" y="36">1</text><text x="190.5" y="36">2</text>
+          <text x="206.5" y="36">3</text><text x="222.5" y="36">4</text>
+        </g>
+        <rect x="166" y="6" width="64" height="13" rx="2" fill="#1b3149"/>
+        <text x="198" y="15.2" text-anchor="middle" font-family="Noto Sans, sans-serif" font-size="7.6" font-weight="800" fill="#f7d358">4 QUESTIONS</text>
+        ${pinCircle(7, false)}
+      </svg>`;
+
+    case 8: // Vienna OPEC+ Ministerial
+      return `<svg viewBox="0 0 236 58" width="234" height="60" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="236" height="58" fill="#20354b"/>
+        <!-- Banner -->
+        <rect x="74" y="6" width="102" height="13" fill="#2f4d6b"/>
+        <text x="125" y="15" text-anchor="middle" font-family="Noto Sans, sans-serif" font-size="7.5" font-weight="800" fill="#e6eef5">42ND OPEC+ VIENNA</text>
+        <!-- Golden Oil Pumpjack Left -->
+        <g stroke="#e0a938" stroke-width="2" fill="none">
+          <line x1="22" y1="50" x2="36" y2="24"/><line x1="50" y1="50" x2="36" y2="24"/>
+          <line x1="16" y1="30" x2="54" y2="18"/><line x1="18" y1="30" x2="18" y2="50"/>
+        </g>
+        <!-- Delegates & Conference Table -->
+        <rect x="68" y="42" width="110" height="16" fill="#7c5234"/>
+        <rect x="74" y="42" width="98" height="3" fill="#9a6946"/>
+        <g fill="#e8dfd2">
+          <circle cx="88" cy="32" r="3.4"/><path d="M83,42 L85,36 L91,36 L93,42 Z"/>
+          <circle cx="106" cy="32" r="3.4"/><path d="M101,42 L103,36 L109,36 L111,42 Z"/>
+          <circle cx="124" cy="31" r="3.6" fill="#f5c644"/><path d="M119,42 L121,35 L127,35 L129,42 Z" fill="#f5c644"/>
+          <circle cx="142" cy="32" r="3.4"/><path d="M137,42 L139,36 L145,36 L147,42 Z"/>
+          <circle cx="160" cy="32" r="3.4"/><path d="M155,42 L157,36 L163,36 L165,42 Z"/>
+        </g>
+        <!-- Red Oil Barrel $95.44 -->
+        <rect x="188" y="10" width="38" height="42" rx="3" fill="#b82c22"/>
+        <rect x="186" y="18" width="42" height="3" fill="#8c1f17"/>
+        <rect x="186" y="40" width="42" height="3" fill="#8c1f17"/>
+        <text x="207" y="33" text-anchor="middle" font-family="Noto Sans, sans-serif" font-size="9.5" font-weight="800" fill="#ffffff">$95.44</text>
+        ${pinCircle(8, false)}
+      </svg>`;
+
+    case 9: // Quito, Ecuador floods + elevated polling station
+      return `<svg viewBox="0 0 236 58" width="234" height="60" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="236" height="40" fill="#5e7488"/>
+        <!-- Rain streaks -->
+        <g stroke="#b8d0e4" stroke-width="1">
+          <line x1="36" y1="6" x2="28" y2="20"/><line x1="78" y1="4" x2="70" y2="18"/>
+          <line x1="126" y1="6" x2="118" y2="20"/><line x1="176" y1="4" x2="168" y2="18"/>
+          <line x1="214" y1="8" x2="206" y2="22"/>
+        </g>
+        <!-- Andean silhouette -->
+        <polygon points="0,42 46,20 96,42 152,22 206,18 236,36 236,42" fill="#465868"/>
+        <!-- Flood water -->
+        <rect y="40" width="236" height="18" fill="#2c5978"/>
+        <rect x="16" y="49" width="44" height="2" fill="#5587a8"/>
+        <rect x="150" y="51" width="60" height="2" fill="#5587a8"/>
+        <!-- Flooded flank houses -->
+        <rect x="18" y="33" width="38" height="12" fill="#e6dfd1"/>
+        <polygon points="14,33 37,22 60,33" fill="#b43b2c"/>
+        <rect x="176" y="33" width="40" height="12" fill="#e6dfd1"/>
+        <polygon points="172,33 196,22 220,33" fill="#b43b2c"/>
+        <!-- Dry Boardwalk & Ecuador Polling Station -->
+        <rect x="58" y="42" width="116" height="4" fill="#8b5a34"/>
+        <rect x="68" y="46" width="4" height="10" fill="#5e3b20"/>
+        <rect x="160" y="46" width="4" height="10" fill="#5e3b20"/>
+        <rect x="88" y="20" width="56" height="22" fill="#f7f3ea"/>
+        <rect x="88" y="18" width="56" height="5" fill="#eab308"/>
+        <rect x="88" y="23" width="56" height="3.5" fill="#1d4ed8"/>
+        <rect x="88" y="26.5" width="56" height="3" fill="#c82820"/>
+        <rect x="111" y="32" width="10" height="10" fill="#273647"/>
+        ${pinCircle(9, false)}
+      </svg>`;
+
+    case 10: // Cape Canaveral NASA Falcon 9 / Cygnus XL launch
+      return `<svg viewBox="0 0 236 58" width="234" height="60" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="236" height="46" fill="#6b9ec7"/>
+        <rect y="46" width="236" height="12" fill="#2e734c"/>
+        <rect x="128" y="46" width="108" height="12" fill="#23577d"/>
+        <!-- Launch Tower -->
+        <g stroke="#46586a" stroke-width="1.6">
+          <line x1="90" y1="48" x2="90" y2="12"/><line x1="100" y1="48" x2="100" y2="12"/>
+          <line x1="90" y1="18" x2="100" y2="18"/><line x1="90" y1="28" x2="100" y2="28"/>
+          <line x1="90" y1="38" x2="100" y2="38"/><line x1="100" y1="20" x2="112" y2="20"/>
+        </g>
+        <!-- Falcon 9 + Cygnus XL -->
+        <polygon points="114,13 118,5 122,13" fill="#ffffff"/>
+        <rect x="114" y="13" width="8" height="28" fill="#f3f6f9"/>
+        <rect x="114" y="21" width="8" height="3" fill="#1b3149"/>
+        <!-- Exhaust Plume & Steam Clouds -->
+        <polygon points="113,41 123,41 127,54 109,54" fill="#f5821f"/>
+        <polygon points="115,41 121,41 122,50 114,50" fill="#fde047"/>
+        <circle cx="101" cy="52" r="7" fill="#e9eef2"/>
+        <circle cx="135" cy="52" r="7" fill="#e9eef2"/>
+        <circle cx="147" cy="54" r="5" fill="#dce4eb"/>
+        <!-- Dashed Trajectory Arc to ISS -->
+        <path d="M126,11 Q172,6 212,21" fill="none" stroke="#fde047" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <!-- Tiny ISS silhouette -->
+        <rect x="210" y="20" width="14" height="2.4" fill="#ffffff"/>
+        <rect x="212" y="16" width="3" height="10" fill="#d4e5f5"/>
+        <rect x="219" y="16" width="3" height="10" fill="#d4e5f5"/>
+        ${pinCircle(10, false)}
+      </svg>`;
+
+    case 11: // Kamchatka M6.7 deep quake
+      return `<svg viewBox="0 0 236 58" width="234" height="60" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="236" height="34" fill="#4f667a"/>
+        <rect y="34" width="236" height="24" fill="#1a3d56"/>
+        <!-- Twin Kamchatka Volcanoes -->
+        <polygon points="6,36 58,8 108,36" fill="#2b3d4d"/>
+        <polygon points="58,8 44,17 55,15 62,18 71,15" fill="#f2f6f9"/>
+        <polygon points="88,36 136,12 184,36" fill="#354a5c"/>
+        <polygon points="136,12 125,19 134,17 141,20 147,18" fill="#f2f6f9"/>
+        <!-- Seismograph Trace -->
+        <polyline points="10,46 58,46 64,41 69,52 75,36 81,54 87,40 93,48 99,46 156,46" fill="none" stroke="#ffffff" stroke-width="2"/>
+        <!-- Offshore Epicenter Concentric Rings -->
+        <circle cx="196" cy="43" r="13" fill="none" stroke="#e25d2c" stroke-width="1.6"/>
+        <circle cx="196" cy="43" r="8" fill="none" stroke="#f59e0b" stroke-width="1.6"/>
+        <circle cx="196" cy="43" r="3.4" fill="#ef4444"/>
+        ${pinCircle(11, false)}
+      </svg>`;
+
+    case 12: // SE Asia AI data centres stalled
+      return `<svg viewBox="0 0 236 58" width="234" height="60" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="236" height="44" fill="#344c63"/>
+        <rect y="44" width="236" height="14" fill="#636b73"/>
+        <!-- Server Farm Building -->
+        <rect x="26" y="14" width="126" height="32" fill="#dbe3ea"/>
+        <rect x="26" y="12" width="126" height="4" fill="#8898a8"/>
+        <!-- Illuminated Server Racks -->
+        <g fill="#1c3548">
+          <rect x="36" y="20" width="28" height="20"/><rect x="74" y="20" width="28" height="20"/><rect x="112" y="20" width="28" height="20"/>
+        </g>
+        <g fill="#38bdf8">
+          <rect x="40" y="24" width="20" height="2"/><rect x="40" y="29" width="20" height="2"/><rect x="40" y="34" width="14" height="2"/>
+          <rect x="78" y="24" width="20" height="2"/><rect x="78" y="29" width="20" height="2"/><rect x="78" y="34" width="14" height="2"/>
+          <rect x="116" y="24" width="20" height="2"/><rect x="116" y="29" width="20" height="2"/><rect x="116" y="34" width="14" height="2"/>
+        </g>
+        <!-- Construction Crane Holding Halted Crate -->
+        <rect x="192" y="6" width="5" height="42" fill="#e09f24"/>
+        <rect x="150" y="9" width="76" height="4" fill="#e09f24"/>
+        <line x1="164" y1="13" x2="164" y2="29" stroke="#d9e2ec" stroke-width="1.3"/>
+        <rect x="157" y="29" width="14" height="9" fill="#b42c24"/>
+        <!-- HALTED badge -->
+        <rect x="136" y="39" width="44" height="13" rx="2" fill="#b42318"/>
+        <text x="158" y="48.2" text-anchor="middle" font-family="Noto Sans, sans-serif" font-size="7.8" font-weight="800" fill="#ffffff">HALTED</text>
+        ${pinCircle(12, false)}
+      </svg>`;
+
+    case 13: // Dhaka Bangladesh Awami League 48h lockdown
+      return `<svg viewBox="0 0 236 58" width="234" height="60" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="236" height="44" fill="#d9be94"/>
+        <rect y="44" width="236" height="14" fill="#827b70"/>
+        <!-- Jatiya Sangsad Brutalist Parliament Silhouette -->
+        <rect x="34" y="16" width="42" height="28" fill="#a89f92"/>
+        <rect x="76" y="9" width="56" height="35" fill="#948b7e"/>
+        <rect x="132" y="16" width="42" height="28" fill="#a89f92"/>
+        <!-- Iconic Geometric Cutouts -->
+        <polygon points="48,34 55,21 62,34" fill="#464b52"/>
+        <circle cx="104" cy="24" r="8.5" fill="#464b52"/>
+        <polygon points="146,34 153,21 160,34" fill="#464b52"/>
+        <!-- Bangladesh Flag Right -->
+        <rect x="186" y="12" width="2.2" height="34" fill="#2c3540"/>
+        <rect x="188.2" y="14" width="28" height="17" fill="#006a4e"/>
+        <circle cx="201" cy="22.5" r="5.5" fill="#dc2626"/>
+        <!-- Street Barricades & Security -->
+        <g fill="#b82420" stroke="#f7f4ee" stroke-width="1">
+          <rect x="26" y="42" width="38" height="6"/><rect x="86" y="42" width="42" height="6"/><rect x="148" y="42" width="38" height="6"/>
+        </g>
+        <g fill="#1f2937">
+          <circle cx="72" cy="37" r="2.6"/><rect x="69.5" y="40" width="5" height="11"/>
+          <circle cx="138" cy="37" r="2.6"/><rect x="135.5" y="40" width="5" height="11"/>
+        </g>
+        ${pinCircle(13, false)}
+      </svg>`;
+
+    case 14: // Juba, South Sudan NEC nominations
+      return `<svg viewBox="0 0 236 58" width="234" height="60" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="236" height="44" fill="#e6c38d"/>
+        <rect y="44" width="236" height="14" fill="#9c5a2c"/>
+        <!-- Acacia Trees -->
+        <rect x="22" y="28" width="3" height="17" fill="#5e3a1e"/>
+        <ellipse cx="23.5" cy="25" rx="16" ry="5.5" fill="#2f6f46"/>
+        <rect x="202" y="28" width="3" height="17" fill="#5e3a1e"/>
+        <ellipse cx="203.5" cy="25" rx="16" ry="5.5" fill="#2f6f46"/>
+        <!-- NEC Registration Pavilion -->
+        <rect x="52" y="21" width="110" height="24" fill="#f7f1e3"/>
+        <polygon points="46,21 107,10 168,21" fill="#9c2c20"/>
+        <rect x="96" y="29" width="22" height="16" fill="#2b3847"/>
+        <!-- South Sudan Flag -->
+        <rect x="62" y="27" width="22" height="3.5" fill="#111827"/>
+        <rect x="62" y="30.5" width="22" height="4" fill="#c82820"/>
+        <rect x="62" y="34.5" width="22" height="3.5" fill="#1e7a44"/>
+        <polygon points="62,27 71,32.5 62,38" fill="#1d4ed8"/>
+        <circle cx="65.2" cy="32.5" r="1.4" fill="#facc15"/>
+        <!-- Queue of Candidates/Voters -->
+        <g fill="#1c354d">
+          <circle cx="140" cy="34" r="2.7"/><rect x="137.5" y="37" width="5" height="12"/>
+          <circle cx="152" cy="34" r="2.7"/><rect x="149.5" y="37" width="5" height="12"/>
+          <circle cx="164" cy="34" r="2.7"/><rect x="161.5" y="37" width="5" height="12"/>
+          <circle cx="176" cy="34" r="2.7"/><rect x="173.5" y="37" width="5" height="12"/>
+        </g>
+        ${pinCircle(14, false)}
+      </svg>`;
+
+    case 15: // Bologna, Italy — Davis Cup Final (Spain vs Italy) (PURE SUNDAY SCENE!)
+      return `<svg viewBox="0 0 236 58" width="234" height="60" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+        <!-- Indoor Arena Stadium Backdrop -->
+        <rect width="236" height="24" fill="#1a344c"/>
+        <rect y="14" width="236" height="10" fill="#294c6b"/>
+        <!-- Blue/Green Championship Tennis Court Perspective -->
+        <rect y="24" width="236" height="34" fill="#1f6d52"/>
+        <polygon points="30,58 58,25 178,25 206,58" fill="#237a9c"/>
+        <!-- White Court Lines -->
+        <g stroke="#ffffff" stroke-width="1.5" fill="none">
+          <polygon points="30,58 58,25 178,25 206,58"/>
+          <line x1="48" y1="58" x2="70" y2="25"/><line x1="188" y1="58" x2="166" y2="25"/>
+          <line x1="59" y1="40" x2="177" y2="40"/><line x1="118" y1="40" x2="118" y2="25"/>
+        </g>
+        <!-- Tennis Net across Center -->
+        <line x1="42" y1="36" x2="194" y2="36" stroke="#f8fafc" stroke-width="2.2"/>
+        <line x1="44" y1="42" x2="192" y2="42" stroke="#cbd5e1" stroke-width="1"/>
+        <rect x="40" y="35" width="3" height="11" fill="#111827"/>
+        <rect x="193" y="35" width="3" height="11" fill="#111827"/>
+        <!-- Flying Tennis Ball Arc -->
+        <path d="M74,47 Q118,12 162,43" fill="none" stroke="#e8f556" stroke-width="1.3" stroke-dasharray="3 2.5"/>
+        <circle cx="118" cy="24" r="4" fill="#d9f942" stroke="#1a344c" stroke-width="0.9"/>
+        <!-- Spain & Italy Mini Flags Top Center -->
+        <rect x="74" y="6" width="18" height="11" fill="#c62228"/>
+        <rect x="74" y="9.5" width="18" height="4" fill="#facc15"/>
+        <text x="102" y="14.5" text-anchor="middle" font-family="Noto Sans, sans-serif" font-size="8" font-weight="800" fill="#ffffff">v</text>
+        <rect x="112" y="6" width="6" height="11" fill="#1d8a4e"/>
+        <rect x="118" y="6" width="6" height="11" fill="#ffffff"/>
+        <rect x="124" y="6" width="6" height="11" fill="#c82820"/>
+        <!-- 14:00 UTC tag -->
+        <rect x="166" y="5" width="64" height="13" rx="2" fill="#0f2233"/>
+        <text x="198" y="14.2" text-anchor="middle" font-family="Noto Sans, sans-serif" font-size="7.6" font-weight="800" fill="#f7d358">14:00 UTC</text>
+        ${pinCircle(15, false)}
+      </svg>`;
+
+    default:
+      throw new Error(`No scene defined for card #${id}`);
+  }
+}
+
+// ----------------------------------------------------------------------------
+// 4. WORLD MAP WITH CRISP CONTINENTS + NZ NORTH/SOUTH ISLANDS + 15 PINS
+// ----------------------------------------------------------------------------
+
+function buildWorldMap(): { svg: string; minPinPx: number } {
+  const W = 284;
+  const H = 104;
+
+  // Equirectangular projection lon [-170, 182] -> [4, W-4], lat [74, -56] -> [4, H-4]
+  const proj = (lon: number, lat: number): [number, number] => {
+    const x = 4 + ((lon + 170) / 352) * (W - 8);
+    const y = 4 + ((74 - lat) / 130) * (H - 8);
+    return [x, y];
+  };
+
+  const poly = (pts: [number, number][]): string =>
+    pts
+      .map(([lon, lat]) => {
+        const [x, y] = proj(lon, lat);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' ');
+
+  // Clean simplified landmasses — Greenland clipped <=73N, crisp NZ North & South Islands
+  const continents: [number, number][][] = [
+    // North America
+    [
+      [-165, 65], [-145, 70], [-112, 68], [-88, 63], [-78, 53], [-62, 52], [-54, 47],
+      [-67, 44], [-75, 36], [-81, 25], [-84, 30], [-96, 28], [-97, 20], [-88, 21],
+      [-84, 10], [-78, 8], [-86, 12], [-105, 20], [-115, 32], [-125, 42], [-132, 54], [-152, 60],
+    ],
+    // Greenland
+    [[-52, 61], [-44, 72], [-22, 72], [-28, 65], [-43, 60]],
+    // South America
+    [
+      [-78, 9], [-66, 10], [-50, 2], [-35, -6], [-39, -18], [-48, -28],
+      [-58, -38], [-66, -54], [-74, -52], [-73, -34], [-71, -18], [-81, -4],
+    ],
+    // Europe + UK + Scandinavia
+    [
+      [-9, 37], [-9, 43], [-2, 44], [-4, 48], [2, 51], [8, 54], [10, 58], [6, 61],
+      [16, 69], [30, 70], [42, 67], [58, 68], [60, 52], [44, 45], [32, 46],
+      [27, 41], [23, 37], [16, 40], [11, 44], [5, 43], [-1, 38],
+    ],
+    // Great Britain & Ireland
+    [[-6, 50], [-5, 58], [1, 58], [2, 51]],
+    // Africa
+    [
+      [-17, 15], [-13, 28], [-5, 35], [10, 37], [24, 32], [33, 31], [42, 12],
+      [51, 11], [41, -3], [40, -15], [32, -26], [20, -35], [15, -26], [12, -6],
+      [8, 4], [-7, 5],
+    ],
+    // Madagascar
+    [[44, -25], [49, -13], [50, -24]],
+    // Asia (with Kamchatka peninsula!)
+    [
+      [32, 42], [44, 45], [60, 52], [60, 68], [95, 72], [140, 70], [172, 66],
+      [164, 59], [157, 51], [154, 58], [141, 54], [134, 42], [128, 35], [122, 40],
+      [121, 31], [115, 22], [108, 17], [105, 10], [100, 14], [101, 2], [97, 16],
+      [88, 22], [79, 8], [72, 22], [62, 25], [56, 26], [49, 29], [59, 22],
+      [44, 13], [35, 29], [36, 37], [27, 39],
+    ],
+    // Japan
+    [[130, 32], [139, 36], [142, 44], [145, 43], [141, 35], [132, 31]],
+    // Taiwan
+    [[120.2, 22.0], [122.0, 25.3], [121.0, 25.3], [120.2, 22.5]],
+    // Philippines
+    [[120, 18], [123, 14], [126, 7], [122, 7], [120, 13]],
+    // Sumatra / Java / Borneo
+    [[96, 5], [105, -6], [114, -8], [104, -5], [95, 4]],
+    [[109, 1], [118, 6], [118, -3], [111, -3]],
+    // Australia + Tasmania
+    [
+      [114, -22], [124, -15], [136, -12], [142, -11], [153, -27],
+      [149, -37], [138, -35], [129, -32], [115, -34],
+    ],
+    [[145, -41], [148, -41], [147, -43.5], [145.5, -43.5]],
+    // New Zealand — distinct North Island & South Island separated by Cook Strait
+    [[173.0, -34.6], [178.4, -37.7], [175.4, -41.2], [174.0, -39.0]],
+    [[173.4, -41.7], [170.5, -46.2], [167.2, -45.6], [171.2, -41.8]],
+  ];
+
+  // Compute pin screen coords and verify minimum separation
+  const pins = FEATURED.map((s) => {
+    const [ax, ay] = proj(s.lon, s.lat);
+    const px = ax + (s.pinDx || 0);
+    const py = ay + (s.pinDy || 0);
+    const moved = Math.hypot(px - ax, py - ay) > 2.5;
+    return { id: s.id, isHero: s.id <= 3, ax, ay, px, py, moved };
+  });
+
+  let minPinPx = Infinity;
+  let minPair = '';
+  for (let i = 0; i < pins.length; i++) {
+    for (let j = i + 1; j < pins.length; j++) {
+      const d = Math.hypot(pins[i].px - pins[j].px, pins[i].py - pins[j].py);
+      if (d < minPinPx) {
+        minPinPx = d;
+        minPair = `${pins[i].id}-${pins[j].id}`;
+      }
+    }
+  }
+  if (minPinPx < 13.5) {
+    throw new Error(`Map pins too close: ${minPair} = ${minPinPx.toFixed(2)}px (<13.5px)`);
+  }
+
+  const landSvg = continents
+    .map((c) => `<polygon points="${poly(c)}" fill="#cfc6b5" stroke="#b4aa97" stroke-width="0.6"/>`)
+    .join('');
+
+  const leadersSvg = pins
+    .filter((p) => p.moved)
+    .map(
+      (p) =>
+        `<line x1="${p.ax.toFixed(1)}" y1="${p.ay.toFixed(1)}" x2="${p.px.toFixed(1)}" y2="${p.py.toFixed(1)}" stroke="#3b4958" stroke-width="0.8"/>` +
+        `<circle cx="${p.ax.toFixed(1)}" cy="${p.ay.toFixed(1)}" r="1.5" fill="${p.isHero ? '#b42318' : '#1b3149'}"/>`,
+    )
+    .join('');
+
+  const pinsSvg = pins
+    .map((p) => {
+      const fill = p.isHero ? '#b42318' : '#1b3149';
+      return `<g>
+        <circle cx="${p.px.toFixed(1)}" cy="${p.py.toFixed(1)}" r="6.1" fill="${fill}" stroke="#ffffff" stroke-width="1.15"/>
+        <text x="${p.px.toFixed(1)}" y="${(p.py + 2.4).toFixed(1)}" text-anchor="middle" font-family="Noto Sans, sans-serif" font-size="6.8" font-weight="800" fill="#ffffff">${p.id}</text>
+      </g>`;
+    })
+    .join('');
+
+  const svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">
+    <rect width="${W}" height="${H}" fill="#dfe5ea"/>
+    <g stroke="#cfd8df" stroke-width="0.5">
+      <line x1="0" y1="${proj(0, 0)[1].toFixed(1)}" x2="${W}" y2="${proj(0, 0)[1].toFixed(1)}"/>
+      <line x1="0" y1="${proj(0, 30)[1].toFixed(1)}" x2="${W}" y2="${proj(0, 30)[1].toFixed(1)}"/>
+      <line x1="0" y1="${proj(0, -30)[1].toFixed(1)}" x2="${W}" y2="${proj(0, -30)[1].toFixed(1)}"/>
+    </g>
+    ${landSvg}
+    ${leadersSvg}
+    ${pinsSvg}
+  </svg>`;
+
+  return { svg, minPinPx };
+}
+
+// ----------------------------------------------------------------------------
+// 5. HTML DOCUMENT BUILDER (1024 x 1024 EXACT PIXEL GRID)
+// ----------------------------------------------------------------------------
+
+function badgeClass(b: Badge): string {
+  return b === 'OFFICIAL' ? 'b-off' : b === 'REPORTED' ? 'b-rpt' : 'b-clm';
+}
+
+function badgeShort(b: Badge): string {
+  return b === 'OFFICIAL' ? 'OFF' : b === 'REPORTED' ? 'RPT' : 'CLM';
+}
+
+function buildHtml(stats: ReturnType<typeof computeStats>, mapSvg: string): string {
+  const heroLead = FEATURED[0];
+  const hero2 = FEATURED[1];
+  const hero3 = FEATURED[2];
+  const cards = FEATURED.slice(3);
+  const wireLeft = WIRE.slice(0, 11);
+  const wireRight = WIRE.slice(11);
+
+  const regionHtml = REGION_ORDER.map(
     (r) =>
-      `<div class="reg-pill" style="background:${REGION_COLORS[r]}"><span>${esc(r)}</span> <b>${stats.regionCounts[r]}</b></div>`
-  ).join("");
+      `<div class="reg-pill" style="background:${r.bg}"><span>${r.key}</span><b>${stats.regionCounts[r.key]}</b></div>`,
+  ).join('');
 
-  const numbersHtml = NUMBERS_STRIP.map(
-    (n) => `<div class="num-cell"><div class="num-val">${esc(n.val)}</div><div class="num-lbl">${esc(n.label)}</div></div>`
-  ).join("");
+  const kpiHtml = KPIS.map(
+    (k) => `<div class="kpi-cell"><div class="kpi-val">${esc(k.value)}</div><div class="kpi-lbl">${esc(k.label)}</div></div>`,
+  ).join('');
 
-  const utcHtml = UTC_EVENTS.map(
-    (e) => `<span class="utc-item"><b>${esc(e.t)}</b> ${esc(e.d)}</span>`
-  ).join("");
+  const utcHtml = UTC_STAMPS.map(
+    (u) => `<div class="utc-item"><b>${esc(u.time)}</b> ${esc(u.label)}</div>`,
+  ).join('');
 
-  const heroSection =
-    stage >= 2
-      ? `<section class="hero-row">
-      <!-- HERO #1: DOMINANT SPAIN LEAD WITH ~300px ARCHITECTURAL SCENE + BAR CHART -->
-      <article class="hero-spain">
-        <div class="spain-top">
-          <div class="spain-art">${svgSpainHero()}</div>
-          <div class="spain-chart">
-            <div class="chart-hdr">CONGRESS OF DEPUTIES · 350 SEATS</div>
-            <div class="chart-sub">176 for majority · Pre-vote polls [EST]</div>
-            <div class="bar-row">
-              <span class="bar-lbl">PP</span>
-              <div class="bar-track"><div class="bar-fill" style="width:79%;background:#1d5da8"></div></div>
-              <span class="bar-pct">31.5%</span>
-            </div>
-            <div class="bar-row">
-              <span class="bar-lbl">PSOE</span>
-              <div class="bar-track"><div class="bar-fill" style="width:73%;background:#b82820"></div></div>
-              <span class="bar-pct">29.0%</span>
-            </div>
-            <div class="bar-row">
-              <span class="bar-lbl">Vox</span>
-              <div class="bar-track"><div class="bar-fill" style="width:45%;background:#2e7a47"></div></div>
-              <span class="bar-pct">18.0%</span>
-            </div>
-            <div class="maj-box">
-              <div class="maj-lbl"><span>0</span><span class="maj-mid">176 majority</span><span>350</span></div>
-              <div class="maj-bar">
-                <div class="maj-left"></div>
-                <div class="maj-line"></div>
-              </div>
-            </div>
-            <div class="pending-chip">OUTCOME PENDING · Polls 09–20 CET</div>
-          </div>
+  const cardsHtml = cards
+    .map(
+      (c) => `<article class="card">
+        <div class="card-art">${sceneCard(c.id)}</div>
+        <div class="meta-row">
+          <span class="kicker">${esc(c.kicker)}</span>
+          <span class="badge ${badgeClass(c.badge)}" data-badge="${c.badge}" data-story="${c.id}">${c.badge}</span>
         </div>
-        <div class="spain-text">
-          <div class="kicker-row">
-            <span class="kicker">${esc(spain.place)}</span>
-            <span class="badge ${badgeClass(spain.badge)}">${spain.badge}</span>
-          </div>
-          <h2 class="hl-spain check-clip">${esc(spain.headline)}</h2>
-          <p class="body-hero check-clip">${esc(spain.body)}</p>
-          <div class="src-line">${esc(spain.source)}</div>
-        </div>
-      </article>
+        <h3 class="card-hl">${esc(c.headline)}</h3>
+        <p class="card-body">${esc(c.body)}</p>
+        <div class="card-src">${esc(c.source)}</div>
+      </article>`,
+    )
+    .join('');
 
-      <!-- HERO #2: TAIWAN -->
-      <article class="hero-co">
-        <div class="co-art">${svgTaiwanHero()}</div>
-        <div class="co-text">
-          <div class="kicker-row">
-            <span class="kicker">${esc(taiwan.place)}</span>
-            <span class="badge ${badgeClass(taiwan.badge)}">${taiwan.badge}</span>
-          </div>
-          <h2 class="hl-co check-clip">${esc(taiwan.headline)}</h2>
-          <p class="body-co check-clip">${esc(taiwan.body)}</p>
-          <div class="src-line">${esc(taiwan.source)}</div>
-        </div>
-      </article>
-
-      <!-- HERO #3: HORMUZ -->
-      <article class="hero-co">
-        <div class="co-art">${svgHormuzHero()}</div>
-        <div class="co-text">
-          <div class="kicker-row">
-            <span class="kicker">${esc(hormuz.place)}</span>
-            <span class="badge ${badgeClass(hormuz.badge)}">${hormuz.badge}</span>
-          </div>
-          <h2 class="hl-co check-clip">${esc(hormuz.headline)}</h2>
-          <p class="body-co check-clip">${esc(hormuz.body)}</p>
-          <div class="src-line">${esc(hormuz.source)}</div>
-        </div>
-      </article>
-    </section>`
-      : "";
-
-  const cardsSection =
-    stage >= 3
-      ? `<section class="cards-grid">
-      ${CARDS.map(
-        (c) => `<article class="card">
-          <div class="card-art">${svgCardArt(c.artKey, c.id)}</div>
-          <div class="card-body">
-            <div class="kicker-row">
-              <span class="kicker">${esc(c.place)}</span>
-              <span class="badge ${badgeClass(c.badge)}">${c.badge}</span>
-            </div>
-            <h3 class="hl-card check-clip">${esc(c.headline)}</h3>
-            <p class="txt-card check-clip">${esc(c.body)}</p>
-            <div class="src-line">${esc(c.source)}</div>
-          </div>
-        </article>`
-      ).join("")}
-    </section>`
-      : "";
-
-  const leftDigest = DIGEST.slice(0, 13);
-  const rightDigest = DIGEST.slice(13);
-
-  const renderDigestList = (items: DigestStory[]) =>
-    items
+  const renderWireList = (list: WireStory[]) =>
+    list
       .map(
-        (d) => `<div class="dig-row check-clip">
-          <span class="dig-num">${d.id}</span>
-          <span class="dig-pill ${badgeClass(d.badge)}">${badgeShort(d.badge)}</span>
-          <span class="dig-txt"><b>${esc(d.place)}:</b> ${esc(d.text)} <span class="dig-src">(${esc(d.source)})</span></span>
-        </div>`
+        (w) => `<div class="wire-row">
+          <span class="wire-num">${w.id}</span>
+          <span class="wbadge ${badgeClass(w.badge)}" data-badge="${w.badge}" data-story="${w.id}">${badgeShort(w.badge)}</span>
+          <span class="wire-txt"><b>${esc(w.place)}:</b> ${esc(w.text)} <span class="wire-src">(${esc(w.source)})</span></span>
+        </div>`,
       )
-      .join("");
+      .join('');
 
-  const pinLegend = pins.map((p) => `<b>${p.id}</b> ${esc(p.label)}`).join(" · ");
+  const mapLegend = FEATURED.map(
+    (f) => `<b class="${f.id <= 3 ? 'ml-h' : 'ml-c'}">${f.id}</b> ${esc(f.mapLabel)}`,
+  ).join(' · ');
 
-  const bottomSection =
-    stage >= 4
-      ? `<section class="bottom-band">
-      <div class="digest-box">
-        <div class="sec-hdr">
-          <span>ALSO ON SUNDAY 29 NOVEMBER — ${stats.digestCount} MORE DATED STORIES</span>
-          <span class="sec-sub">every item complete &amp; sourced</span>
-        </div>
-        <div class="dig-cols">
-          <div class="dig-col">${renderDigestList(leftDigest)}</div>
-          <div class="dig-col dig-col-r">${renderDigestList(rightDigest)}</div>
-        </div>
-      </div>
-      <div class="map-box">
-        <div class="sec-hdr">
-          <span>WHERE IT HAPPENED</span>
-          <span class="sec-sub">pins 1–15 match scenes</span>
-        </div>
-        <div class="map-wrap">${svgWorldMap(pins)}</div>
-        <div class="pin-key check-clip">${pinLegend}</div>
-      </div>
-    </section>`
-      : "";
-
-  const footerSection =
-    stage >= 5
-      ? `<footer class="footer-wrap">
-      <div class="date-check">
-        <div class="dc-tag">DATE<br/>CHECK</div>
-        <div class="dc-lines">
-          <div class="dc-line check-clip"><b>29 Nov scope &amp; Sat markers:</b> All stories happened/first reported Sun 29 Nov 2026. Sat origins marked: Taiwan (Sat vote/Sun 00:11 tally), Victoria (Sat vote/Sun count), Kunar (Sat blast/Sun toll), Gaza (Fri strike/Sun halt), Jerusalem (Sat offer/Sun talks).</div>
-          <div class="dc-line check-clip"><b>Excluded (not 29 Nov):</b> Mon 30: SpaceX USSF-380 (02:26 UTC Mon). Sat 28: LA M5.0 quake (17:30 UTC), Moe Bye strike, Macy's parade, ITLOS Falklands. Fri 27: USAF Cloud One, Shakahola, $5.9bn bank. Earlier: 26 Nov UK migration, 19 Nov ICJ, 13 Nov Lakenheath.</div>
-          <div class="dc-line check-clip"><b>Pending outcomes (never guessed):</b> Undecided at press time: Spain 29N result, Davis Cup final, F1 Qatar GP, SA–France rugby final, World Chess Game 5, Japan Cup. All 15 scenes are drawn editorial illustrations, not photographs.</div>
-        </div>
-      </div>
-      <div class="legend-bar">
-        <div class="leg-left">
-          <span class="badge b-off">OFFICIAL / OFF</span><span>official count, agency or authority (${stats.badgeCounts.OFFICIAL})</span>
-          <span class="badge b-rpt">REPORTED / RPT</span><span>day's wires, poll or forecast (${stats.badgeCounts.REPORTED})</span>
-          <span class="badge b-clm">CLAIM / CLM</span><span>unverified party claim (${stats.badgeCounts.CLAIM})</span>
-          <span class="est-chip">[EST]</span><span>poll / forecast</span>
-        </div>
-        <div class="leg-right">${stats.totalStories} stories · ${REGION_ORDER.length} regions · ${Object.keys(stats.beatCounts).length} beats · 29 Nov 2026</div>
-      </div>
-    </footer>`
-      : "";
-
-  const html = `<!doctype html>
+  return `<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8"/>
+<meta charset="utf-8">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     width: 1024px;
     height: 1024px;
     overflow: hidden;
-    background: #f7f3e9;
-    color: #151412;
-    font-family: "Noto Sans", "Liberation Sans", sans-serif;
+    background: #f6f1e6;
+    color: #161d26;
+    font-family: 'Noto Sans', sans-serif;
     -webkit-font-smoothing: antialiased;
-    text-rendering: geometricPrecision;
   }
   .page {
     width: 1024px;
@@ -1577,565 +1352,839 @@ function buildHtml(stage: number = 5): { html: string; stats: AuditStats } {
     padding: 6px 12px 5px 12px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 2.5px;
   }
 
-  /* MASTHEAD */
-  .top-meta {
+  /* 1. MASTHEAD */
+  .eyebrow {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 8.4px;
-    font-weight: 700;
-    letter-spacing: 0.6px;
-    color: #5c574d;
-    border-bottom: 2px solid #151412;
+    font-size: 8.3px;
+    font-weight: 800;
+    letter-spacing: 0.45px;
+    color: #243344;
     padding-bottom: 2px;
+    border-bottom: 2px solid #192432;
   }
-  .top-meta .brand { color: #151412; letter-spacing: 1px; }
   .masthead {
     display: flex;
-    align-items: baseline;
     justify-content: space-between;
-    padding: 0;
+    align-items: baseline;
+    padding: 1px 0 2px 0;
+    border-bottom: 1px solid #cabfad;
   }
-  .masthead h1 {
-    font-family: "Noto Serif Display", "Noto Serif", "Liberation Serif", serif;
+  .date-title {
+    font-family: 'Noto Serif Display', 'Noto Serif', serif;
     font-size: 31px;
-    font-weight: 800;
-    line-height: 1.04;
+    font-weight: 900;
+    line-height: 1.12;
+    color: #101824;
     letter-spacing: -0.4px;
-    color: #12110f;
   }
-  .mast-deck {
-    font-size: 10.4px;
-    font-weight: 600;
-    color: #9e241d;
+  .deck {
+    font-size: 10.9px;
+    font-weight: 800;
+    color: #9b2219;
     letter-spacing: -0.1px;
   }
 
-  /* NUMBERS STRIP */
-  .num-strip {
+  /* 2. KPI STRIP */
+  .kpi-strip {
     display: grid;
     grid-template-columns: repeat(6, 1fr);
-    border-top: 1px solid #bfb6a3;
-    border-bottom: 1px solid #bfb6a3;
     background: #fbf8f1;
-    height: 32px;
+    border-top: 1px solid #d7cebe;
+    border-bottom: 1px solid #cabfad;
+    height: 37px;
   }
-  .num-cell {
+  .kpi-cell {
     display: flex;
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    border-right: 1px solid #dcd3c1;
     padding: 1px 4px;
+    border-right: 1px solid #ddd4c5;
   }
-  .num-cell:last-child { border-right: none; }
-  .num-val {
-    font-size: 15.5px;
-    font-weight: 800;
-    line-height: 1.05;
-    color: #9e241d;
-    letter-spacing: -0.2px;
+  .kpi-cell:last-child { border-right: none; }
+  .kpi-val {
+    font-size: 18.5px;
+    font-weight: 900;
+    line-height: 1.06;
+    color: #a6231a;
+    letter-spacing: 0px;
   }
-  .num-lbl {
-    font-size: 7.7px;
-    font-weight: 600;
-    color: #4f4b43;
-    line-height: 1.1;
-  }
-
-  /* REGION BAR */
-  .reg-bar {
-    display: flex;
-    gap: 3px;
-    height: 17px;
-  }
-  .reg-pill {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    color: #ffffff;
-    font-size: 7.4px;
-    font-weight: 700;
-    letter-spacing: 0.15px;
-    border-radius: 2px;
-    white-space: nowrap;
-  }
-  .reg-pill b { font-weight: 800; color: #f9dfa0; }
-
-  /* UTC STRIP */
-  .utc-bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    background: #1b2c42;
-    color: #f4efe4;
-    height: 17px;
-    padding: 0 7px;
-    font-size: 7.9px;
-    border-radius: 2px;
-    overflow: hidden;
-  }
-  .utc-tag {
-    font-weight: 800;
-    color: #f5cc5c;
-    letter-spacing: 0.4px;
-    white-space: nowrap;
-    padding-right: 5px;
-    border-right: 1px solid #49607d;
-  }
-  .utc-list {
-    display: flex;
-    justify-content: space-between;
-    flex: 1;
-    white-space: nowrap;
-  }
-  .utc-item b { color: #f5cc5c; font-weight: 800; }
-
-  /* HERO ROW (3 HEROES) */
-  .hero-row {
-    display: grid;
-    grid-template-columns: 508px 240px 240px;
-    gap: 6px;
-    height: 207px;
-  }
-  .hero-spain, .hero-co {
-    background: #fbf8f1;
-    border: 1px solid #cfc5b0;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-  .spain-top {
-    display: flex;
-    height: 120px;
-    border-bottom: 1px solid #dcd3c1;
-  }
-  .spain-art {
-    width: 298px;
-    height: 120px;
-    flex-shrink: 0;
-    border-right: 1px solid #dcd3c1;
-  }
-  .spain-art svg { display: block; width: 298px; height: 120px; }
-  .spain-chart {
-    flex: 1;
-    padding: 4px 7px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    background: #f5f0e4;
-  }
-  .chart-hdr {
-    font-size: 7.8px;
-    font-weight: 800;
-    color: #1b2c42;
-    letter-spacing: 0.25px;
-  }
-  .chart-sub {
-    font-size: 7.2px;
-    font-weight: 600;
-    color: #615b50;
-    margin-top: -2px;
-  }
-  .bar-row {
-    display: flex;
-    align-items: center;
-    gap: 4px;
+  .kpi-lbl {
     font-size: 8.2px;
     font-weight: 700;
+    line-height: 1.15;
+    color: #36414d;
+    margin-top: 1px;
+    white-space: nowrap;
   }
-  .bar-lbl { width: 25px; color: #151412; }
-  .bar-track { flex: 1; height: 9px; background: #e3dac8; border-radius: 1px; overflow: hidden; }
-  .bar-fill { height: 100%; }
-  .bar-pct { width: 28px; text-align: right; color: #151412; font-weight: 800; }
-  .maj-box { margin-top: 1px; }
-  .maj-lbl {
+
+  /* 3. REGION BAR */
+  .region-bar {
+    display: grid;
+    grid-template-columns: repeat(11, 1fr);
+    gap: 3px;
+    height: 16px;
+  }
+  .reg-pill {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 3px;
+    border-radius: 2px;
+    color: #ffffff;
+    font-size: 7.3px;
+    font-weight: 700;
+    letter-spacing: 0.15px;
+  }
+  .reg-pill b { font-weight: 900; color: #fde68a; }
+
+  /* 4. SUNDAY IN UTC BAR */
+  .utc-bar {
+    background: #172739;
+    border-radius: 2px;
+    height: 17px;
+    padding: 0 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: #e6eef5;
+    font-size: 8.2px;
+    font-weight: 600;
+  }
+  .utc-tag {
+    font-weight: 900;
+    color: #f6c945;
+    letter-spacing: 0.3px;
+    padding-right: 8px;
+    border-right: 1px solid #455c75;
+  }
+  .utc-item { white-space: nowrap; }
+  .utc-item b { color: #f6c945; font-weight: 800; }
+
+  /* 5. HERO ROW (3 HEROES) */
+  .hero-row {
+    display: grid;
+    grid-template-columns: 498px 245px 245px;
+    gap: 6px;
+    height: 206px;
+  }
+  .hero-card {
+    background: #fcfaf5;
+    border: 1px solid #d2c8b6;
+    padding: 4px 5px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .lead-top {
+    display: flex;
+    gap: 7px;
+    height: 112px;
+  }
+  .lead-art { width: 288px; height: 112px; flex-shrink: 0; overflow: hidden; }
+  .lead-art svg { width: 288px; height: 112px; display: block; }
+  .lead-chart {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 1px 2px 0 2px;
+  }
+  .ch-title { font-size: 8.2px; font-weight: 900; color: #1a2a3a; letter-spacing: 0.2px; }
+  .ch-sub { font-size: 7.3px; font-weight: 600; color: #546170; margin-top: 1px; }
+  .ch-bars { display: flex; flex-direction: column; gap: 4.5px; margin-top: 3px; }
+  .ch-row { display: flex; align-items: center; gap: 4px; font-size: 8.1px; font-weight: 800; color: #1b2733; }
+  .ch-lbl { width: 28px; }
+  .ch-track { flex: 1; height: 9.5px; background: #e8e1d3; border-radius: 1px; overflow: hidden; }
+  .ch-fill { height: 100%; }
+  .ch-pct { width: 28px; text-align: right; font-variant-numeric: tabular-nums; }
+  .ch-maj-wrap { margin-top: 2px; }
+  .ch-maj-nums {
     display: flex;
     justify-content: space-between;
-    font-size: 7px;
-    font-weight: 700;
-    color: #5c574d;
-  }
-  .maj-mid { color: #b82820; font-weight: 800; }
-  .maj-bar {
-    position: relative;
-    height: 7px;
-    background: #dcd3c1;
-    margin-top: 1px;
-    border-radius: 1px;
-  }
-  .maj-left {
-    width: 50.3%;
-    height: 100%;
-    background: #b9c8d8;
-  }
-  .maj-line {
-    position: absolute;
-    left: 50.3%;
-    top: -1px;
-    width: 2px;
-    height: 9px;
-    background: #b82820;
-  }
-  .pending-chip {
-    background: #1b2c42;
-    color: #f5cc5c;
     font-size: 7.2px;
     font-weight: 800;
+    color: #4b5563;
+    margin-bottom: 2px;
+  }
+  .ch-maj-nums .maj-mid { color: #a6231a; }
+  .ch-maj-bar {
+    position: relative;
+    height: 6px;
+    background: #e5dfd2;
+    border-radius: 1px;
+  }
+  .ch-maj-fill { width: 50.3%; height: 100%; background: #8bb0d3; }
+  .ch-maj-tick { position: absolute; left: 50.3%; top: -1px; width: 2px; height: 8px; background: #a6231a; }
+  .ch-pill {
+    margin-top: 3px;
+    background: #172739;
+    color: #f6c945;
+    font-size: 7.4px;
+    font-weight: 800;
     text-align: center;
-    padding: 2px 4px;
+    padding: 2.5px 4px;
     border-radius: 2px;
     letter-spacing: 0.2px;
   }
-  .spain-text {
-    padding: 4px 8px 4px 8px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    flex: 1;
-  }
-  .hl-spain {
-    font-family: "Noto Serif", "Liberation Serif", serif;
-    font-size: 19px;
-    font-weight: 800;
-    line-height: 1.15;
-    color: #0e0d0b;
-    letter-spacing: 0px;
-  }
-  .body-hero {
-    font-size: 8.6px;
-    line-height: 1.22;
-    color: #2e2c28;
-  }
 
-  .co-art {
-    width: 238px;
-    height: 85px;
-    border-bottom: 1px solid #dcd3c1;
-    flex-shrink: 0;
-  }
-  .co-art svg { display: block; width: 238px; height: 85px; }
-  .co-text {
-    padding: 3px 7px 4px 7px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    flex: 1;
-  }
-  .hl-co {
-    font-family: "Noto Sans", "Liberation Sans", sans-serif;
-    font-size: 15.6px;
-    font-weight: 800;
-    line-height: 1.14;
-    color: #0e0d0b;
-    letter-spacing: 0px;
-  }
-  .body-co {
-    font-size: 7.9px;
-    line-height: 1.18;
-    color: #2e2c28;
-  }
-
-  /* SHARED KICKER, BADGE & SOURCE */
-  .kicker-row {
+  .hero-art { width: 233px; height: 92px; overflow: hidden; flex-shrink: 0; }
+  .hero-art svg { width: 233px; height: 92px; display: block; }
+  .meta-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 4px;
+    margin-top: 3px;
+    height: 12px;
+    flex-shrink: 0;
   }
   .kicker {
-    font-size: 7.3px;
-    font-weight: 800;
-    color: #9e241d;
+    font-size: 7.5px;
+    font-weight: 900;
+    color: #9e271e;
     letter-spacing: 0.25px;
-    white-space: nowrap;
   }
   .badge {
-    display: inline-block;
-    font-size: 6.7px;
+    font-size: 7.0px;
     font-weight: 800;
     color: #ffffff;
-    padding: 1px 4px;
+    padding: 1px 5px;
     border-radius: 2px;
-    letter-spacing: 0.3px;
-    white-space: nowrap;
+    letter-spacing: 0.25px;
+    line-height: 1.2;
   }
-  .b-off { background: #1c5e4b; }
-  .b-rpt { background: #a86512; }
-  .b-clm { background: #b82820; }
-  .src-line {
-    font-size: 7.2px;
-    font-weight: 700;
-    color: #645f55;
-    letter-spacing: 0.1px;
+  .b-off { background: #1d6b52; }
+  .b-rpt { background: #a86416; }
+  .b-clm { background: #b42318; }
+
+  .lead-hl {
+    font-family: 'Noto Serif', serif;
+    font-size: 20px;
+    font-weight: 900;
+    line-height: 1.16;
+    color: #0e1621;
+    margin-top: 2px;
+    letter-spacing: -0.1px;
+  }
+  .lead-body {
+    font-size: 8.6px;
+    line-height: 1.24;
+    color: #27323d;
+    margin-top: 2px;
+  }
+  .hero-hl {
+    font-size: 16.2px;
+    font-weight: 900;
     line-height: 1.15;
+    color: #0e1621;
+    margin-top: 2px;
+    letter-spacing: 0px;
+  }
+  .hero-body {
+    font-size: 8.0px;
+    line-height: 1.22;
+    color: #27323d;
+    margin-top: 2px;
+  }
+  .hero-src {
+    margin-top: auto;
+    font-size: 7.4px;
+    font-weight: 800;
+    color: #546170;
+    line-height: 1.2;
   }
 
-  /* 12 SECONDARY CARDS (4 x 3 GRID) — 140px tall so zero clipping */
+  /* 6. SECONDARY 4x3 CARDS GRID (12 CARDS) */
   .cards-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    grid-template-rows: repeat(3, 141px);
-    gap: 5px 6px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(3, 147px);
+    gap: 4px;
+    height: 449px;
   }
   .card {
-    background: #fbf8f1;
-    border: 1px solid #cfc5b0;
+    background: #fcfaf5;
+    border: 1px solid #d2c8b6;
+    padding: 3px 5px 3px 5px;
     display: flex;
     flex-direction: column;
     overflow: hidden;
   }
-  .card-art {
-    width: 100%;
-    height: 60px;
-    border-bottom: 1px solid #dcd3c1;
-    flex-shrink: 0;
-  }
-  .card-art svg { display: block; width: 100%; height: 60px; }
-  .card-body {
-    padding: 3px 6px 4px 6px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    flex: 1;
-  }
-  .hl-card {
-    font-family: "Noto Sans", "Liberation Sans", sans-serif;
-    font-size: 15.2px;
-    font-weight: 800;
-    line-height: 1.13;
-    color: #0e0d0b;
+  .card-art { width: 234px; height: 60px; overflow: hidden; flex-shrink: 0; }
+  .card-art svg { width: 234px; height: 60px; display: block; }
+  .card-hl {
+    font-size: 15.6px;
+    font-weight: 900;
+    line-height: 1.14;
+    color: #0e1621;
+    margin-top: 2px;
     letter-spacing: 0px;
   }
-  .txt-card {
-    font-size: 7.8px;
+  .card-body {
+    font-size: 7.45px;
     line-height: 1.16;
-    color: #34312c;
+    color: #2c3642;
+    margin-top: 1.5px;
+  }
+  .card-src {
+    margin-top: auto;
+    font-size: 6.95px;
+    font-weight: 800;
+    color: #566370;
+    line-height: 1.2;
   }
 
-  /* BOTTOM BAND: 2-COL DIGEST (700px) + WORLD MAP (294px) */
-  .bottom-band {
+  /* 7. BOTTOM WIRE + WORLD MAP */
+  .bottom-row {
     display: grid;
-    grid-template-columns: 700px 294px;
+    grid-template-columns: 696px 298px;
     gap: 6px;
-    height: 174px;
+    height: 158px;
   }
-  .digest-box, .map-box {
-    background: #fbf8f1;
-    border: 1px solid #cfc5b0;
+  .panel {
+    background: #fcfaf5;
+    border: 1px solid #d2c8b6;
     padding: 4px 6px;
     display: flex;
     flex-direction: column;
     overflow: hidden;
   }
-  .map-box { padding: 4px 2px 3px 2px; }
-  .map-box .sec-hdr { padding: 0 4px; }
-  .sec-hdr {
+  .panel-hd {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    font-size: 8.3px;
-    font-weight: 800;
-    color: #151412;
-    letter-spacing: 0.3px;
-    border-bottom: 1.5px solid #151412;
-    padding-bottom: 2px;
-    margin-bottom: 3px;
+    border-bottom: 1.5px solid #1c2938;
+    padding-bottom: 1.5px;
+    margin-bottom: 2.5px;
+    flex-shrink: 0;
   }
-  .sec-sub {
-    font-size: 7.3px;
-    font-weight: 600;
-    color: #645f55;
-    letter-spacing: 0;
+  .panel-title {
+    font-size: 8.8px;
+    font-weight: 900;
+    color: #132130;
+    letter-spacing: 0.25px;
   }
-  .dig-cols {
+  .panel-sub {
+    font-size: 7.4px;
+    font-weight: 700;
+    color: #546170;
+  }
+  .wire-cols {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
     flex: 1;
+    min-height: 0;
   }
-  .dig-col {
+  .wire-col {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding-right: 6px;
     min-width: 0;
   }
-  .dig-col-r {
-    border-left: 1px solid #dcd3c1;
-    padding-left: 6px;
-    padding-right: 0;
+  .wire-col:first-child {
+    border-right: 1px solid #e0d7c7;
+    padding-right: 6px;
   }
-  .dig-row {
+  .wire-row {
     display: flex;
     align-items: center;
     gap: 3px;
-    font-size: 7.9px;
-    line-height: 1.18;
+    height: 11.8px;
+    line-height: 1.22;
     white-space: nowrap;
-    overflow: hidden;
+    min-width: 0;
   }
-  .dig-num {
-    width: 13px;
-    font-size: 7.4px;
-    font-weight: 800;
-    color: #9e241d;
+  .wire-num {
+    width: 11.5px;
     text-align: right;
+    font-size: 7.2px;
+    font-weight: 900;
+    color: #9b2219;
     flex-shrink: 0;
   }
-  .dig-pill {
+  .wbadge {
     width: 20px;
     text-align: center;
-    font-size: 6.1px;
+    font-size: 6.2px;
     font-weight: 800;
     color: #ffffff;
-    padding: 0.5px 0;
+    padding: 0.8px 0;
     border-radius: 1.5px;
     flex-shrink: 0;
+    line-height: 1.1;
   }
-  .dig-txt { color: #24221e; }
-  .dig-txt b { color: #11100e; font-weight: 800; }
-  .dig-src { color: #645f55; font-weight: 600; font-size: 7.3px; }
-
-  .map-wrap {
-    width: 286px;
-    height: 118px;
-    margin: 0 auto;
-    border: 1px solid #c5bca7;
-  }
-  .map-wrap svg { display: block; }
-  .pin-key {
-    font-size: 7.1px;
+  .wire-txt {
+    font-size: 7.15px;
     line-height: 1.24;
-    color: #3a3731;
-    padding: 3px 4px 0 4px;
+    color: #1f2937;
+    white-space: nowrap;
   }
-  .pin-key b { color: #9e241d; font-weight: 800; }
+  .wire-txt b { font-weight: 800; color: #0f172a; }
+  .wire-src { color: #546170; font-weight: 700; font-size: 6.85px; }
 
-  /* FOOTER: DATE CHECK + BADGE LEGEND */
-  .footer-wrap {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    height: 59px;
+  .map-wrap { width: 284px; height: 104px; overflow: hidden; margin-top: 1px; flex-shrink: 0; }
+  .map-wrap svg { width: 284px; height: 104px; display: block; }
+  .map-legend {
+    margin-top: 2.5px;
+    font-size: 7.05px;
+    line-height: 1.26;
+    color: #27323d;
   }
+  .ml-h { color: #b42318; font-weight: 900; }
+  .ml-c { color: #1b3149; font-weight: 900; }
+
+  /* 8. DATE CHECK */
   .date-check {
     display: flex;
-    border: 1.5px solid #b82820;
-    background: #fbf8f1;
-    height: 41px;
+    border: 1.5px solid #a8241c;
+    background: #fcfaf5;
+    height: 42px;
     overflow: hidden;
   }
   .dc-tag {
-    width: 50px;
-    background: #b82820;
+    width: 46px;
+    background: #a8241c;
     color: #ffffff;
-    font-size: 8.5px;
-    font-weight: 800;
-    line-height: 1.1;
+    font-size: 8.4px;
+    font-weight: 900;
+    line-height: 1.12;
     display: flex;
     align-items: center;
     justify-content: center;
     text-align: center;
-    letter-spacing: 0.4px;
     flex-shrink: 0;
+    letter-spacing: 0.25px;
   }
-  .dc-lines {
+  .dc-body {
     flex: 1;
-    padding: 2px 6px;
+    padding: 2.5px 6px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    font-size: 7.0px;
+    line-height: 1.22;
+    color: #232c36;
     min-width: 0;
   }
-  .dc-line {
-    font-size: 7.45px;
-    line-height: 1.2;
-    color: #262420;
-    white-space: nowrap;
-    overflow: hidden;
-  }
-  .dc-line b { color: #11100e; font-weight: 800; }
+  .dc-line { white-space: nowrap; }
+  .dc-line b { color: #0f172a; font-weight: 800; }
 
-  .legend-bar {
+  /* 9. FOOTER LEGEND */
+  .footer {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    height: 15px;
-    font-size: 7.35px;
-    color: #4a463f;
-    padding: 0 2px;
+    height: 14px;
+    font-size: 7.5px;
+    color: #36414d;
   }
-  .leg-left {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-  }
-  .est-chip {
-    font-weight: 800;
-    color: #1b2c42;
-    background: #e3dac8;
-    padding: 0.5px 4px;
-    border-radius: 2px;
+  .legend-group { display: flex; align-items: center; gap: 6px; }
+  .leg-item { display: flex; align-items: center; gap: 3px; }
+  .leg-pill {
     font-size: 6.9px;
+    font-weight: 800;
+    color: #ffffff;
+    padding: 1px 4px;
+    border-radius: 2px;
   }
-  .leg-right {
-    font-weight: 700;
-    color: #151412;
+  .leg-est {
+    font-size: 6.9px;
+    font-weight: 800;
+    color: #1f2937;
+    background: #e2dacb;
+    padding: 1px 4px;
+    border-radius: 2px;
   }
+  .footer-meta { font-weight: 800; color: #192432; }
 </style>
 </head>
 <body>
-  <div class="page">
-    <header>
-      <div class="top-meta">
-        <span class="brand">THE WORLD IN ONE DAY</span>
-        <span>${stats.totalStories} DATED STORIES · ${REGION_ORDER.length} REGIONS · ${stats.scenes} DRAWN SCENES · ALL FROM SUNDAY 29 NOVEMBER 2026</span>
-      </div>
-      <div class="masthead">
-        <h1>Sunday 29 November 2026</h1>
-        <div class="mast-deck">Spain votes in snap election · Taiwan backs nuclear 62% · Tanker ablaze off Hormuz</div>
-      </div>
-    </header>
-    <div class="num-strip">${numbersHtml}</div>
-    <div class="reg-bar">${regionPills}</div>
-    <div class="utc-bar">
-      <span class="utc-tag">SUNDAY IN UTC</span>
-      <div class="utc-list">${utcHtml}</div>
+<div class="page">
+  <header>
+    <div class="eyebrow">
+      <span>THE WORLD IN ONE DAY</span>
+      <span>${stats.total} DATED STORIES · ${stats.regions} REGIONS · ${stats.scenes} DRAWN SCENES · ALL FROM SUNDAY 29 NOVEMBER 2026</span>
     </div>
-    ${heroSection}
-    ${cardsSection}
-    ${bottomSection}
-    ${footerSection}
-  </div>
+    <div class="masthead">
+      <h1 class="date-title">Sunday 29 November 2026</h1>
+      <div class="deck">Spain votes in snap election · Taiwan backs nuclear 62% · Iran claims Hormuz mine hit</div>
+    </div>
+  </header>
+
+  <section class="kpi-strip">${kpiHtml}</section>
+
+  <section class="region-bar">${regionHtml}</section>
+
+  <section class="utc-bar">
+    <span class="utc-tag">SUNDAY IN UTC</span>
+    ${utcHtml}
+  </section>
+
+  <section class="hero-row">
+    <article class="hero-card">
+      <div class="lead-top">
+        <div class="lead-art">${sceneSpainHero()}</div>
+        <div class="lead-chart">
+          <div>
+            <div class="ch-title">CONGRESS OF DEPUTIES · 350 SEATS</div>
+            <div class="ch-sub">176 for majority · Pre-vote polls [EST]</div>
+            <div class="ch-bars">
+              <div class="ch-row"><span class="ch-lbl">PP</span><div class="ch-track"><div class="ch-fill" style="width:78.8%;background:#2361a8"></div></div><span class="ch-pct">31.5%</span></div>
+              <div class="ch-row"><span class="ch-lbl">PSOE</span><div class="ch-track"><div class="ch-fill" style="width:72.5%;background:#be2b24"></div></div><span class="ch-pct">29.0%</span></div>
+              <div class="ch-row"><span class="ch-lbl">Vox</span><div class="ch-track"><div class="ch-fill" style="width:45.0%;background:#2b7a4b"></div></div><span class="ch-pct">18.0%</span></div>
+            </div>
+          </div>
+          <div class="ch-maj-wrap">
+            <div class="ch-maj-nums"><span>0</span><span class="maj-mid">176 majority</span><span>350</span></div>
+            <div class="ch-maj-bar"><div class="ch-maj-fill"></div><div class="ch-maj-tick"></div></div>
+            <div class="ch-pill">OUTCOME PENDING · 08:00–19:00 UTC</div>
+          </div>
+        </div>
+      </div>
+      <div class="meta-row">
+        <span class="kicker">${esc(heroLead.kicker)}</span>
+        <span class="badge ${badgeClass(heroLead.badge)}" data-badge="${heroLead.badge}" data-story="${heroLead.id}">${heroLead.badge}</span>
+      </div>
+      <h2 class="lead-hl">${esc(heroLead.headline)}</h2>
+      <p class="lead-body">${esc(heroLead.body)}</p>
+      <div class="hero-src">${esc(heroLead.source)}</div>
+    </article>
+
+    <article class="hero-card">
+      <div class="hero-art">${sceneTaiwanHero()}</div>
+      <div class="meta-row">
+        <span class="kicker">${esc(hero2.kicker)}</span>
+        <span class="badge ${badgeClass(hero2.badge)}" data-badge="${hero2.badge}" data-story="${hero2.id}">${hero2.badge}</span>
+      </div>
+      <h2 class="hero-hl">${esc(hero2.headline)}</h2>
+      <p class="hero-body">${esc(hero2.body)}</p>
+      <div class="hero-src">${esc(hero2.source)}</div>
+    </article>
+
+    <article class="hero-card">
+      <div class="hero-art">${sceneHormuzHero()}</div>
+      <div class="meta-row">
+        <span class="kicker">${esc(hero3.kicker)}</span>
+        <span class="badge ${badgeClass(hero3.badge)}" data-badge="${hero3.badge}" data-story="${hero3.id}">${hero3.badge}</span>
+      </div>
+      <h2 class="hero-hl">${esc(hero3.headline)}</h2>
+      <p class="hero-body">${esc(hero3.body)}</p>
+      <div class="hero-src">${esc(hero3.source)}</div>
+    </article>
+  </section>
+
+  <section class="cards-grid">${cardsHtml}</section>
+
+  <section class="bottom-row">
+    <div class="panel">
+      <div class="panel-hd">
+        <span class="panel-title">ALSO ON SUNDAY 29 NOVEMBER — ${stats.alsoOn} MORE DATED STORIES</span>
+        <span class="panel-sub">every item complete &amp; sourced</span>
+      </div>
+      <div class="wire-cols">
+        <div class="wire-col">${renderWireList(wireLeft)}</div>
+        <div class="wire-col">${renderWireList(wireRight)}</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-hd">
+        <span class="panel-title">WHERE IT HAPPENED</span>
+        <span class="panel-sub">pins 1–15 match scenes</span>
+      </div>
+      <div class="map-wrap">${mapSvg}</div>
+      <div class="map-legend">${mapLegend}</div>
+    </div>
+  </section>
+
+  <section class="date-check">
+    <div class="dc-tag">DATE<br>CHECK</div>
+    <div class="dc-body">
+      <div class="dc-line"><b>29 Nov scope &amp; day markers:</b> All ${stats.total} stories happened or were confirmed Sun 29 Nov 2026. Prior-day origins marked: Taiwan (Sat vote/Sun 00:11 tally), Victoria (Sat vote/Sun count), Gaza (Fri strike/Sun halt), Crete (Sat–Sun), Jerusalem (Sat offer/Sun talks).</div>
+      <div class="dc-line"><b>Excluded (not 29 Nov):</b> Mon 30: USSF-380. Sat 28: LA M5.0 (17:30 UTC), Kunar, Moe Bye, Macy's, ITLOS. Fri 27: EU budget, Cloud One, Shakahola. 24–26 Nov: Piura 143mm, MOFCOM, Kuwait, Blue Nile, 113 drones, UK migration. Earlier: 19 Nov ICJ, 13 Nov Lakenheath.</div>
+      <div class="dc-line"><b>Pending outcomes (never guessed):</b> Undecided at press time: Spain 29N election, Swiss referendum, Ecuador polls, Davis Cup final, F1 Qatar GP, SA–France rugby, World Chess Game 5, Japan Cup. All 15 scenes are drawn editorial illustrations, not photographs.</div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div class="legend-group">
+      <span class="leg-item"><span class="leg-pill b-off">OFFICIAL / OFF</span> official count, agency or authority (${stats.badgeCounts.OFFICIAL})</span>
+      <span class="leg-item"><span class="leg-pill b-rpt">REPORTED / RPT</span> day's wires, poll or forecast (${stats.badgeCounts.REPORTED})</span>
+      <span class="leg-item"><span class="leg-pill b-clm">CLAIM / CLM</span> unverified party claim (${stats.badgeCounts.CLAIM})</span>
+      <span class="leg-item"><span class="leg-est">[EST]</span> poll / forecast</span>
+    </div>
+    <div class="footer-meta">${stats.total} stories · ${stats.regions} regions · ${stats.beats} beats · 29 Nov 2026</div>
+  </footer>
+</div>
 </body>
 </html>`;
-
-  return { html, stats };
 }
 
-// ============================================================================
-// DETERMINISTIC PNG ENCODER (MULTI-FILTER ZLIB LEVEL 9 + OPTIONAL INDEXED)
-// ============================================================================
+// ----------------------------------------------------------------------------
+// 6. HEADLESS CHROMIUM CDP RENDERER + LIVE DOM OVERFLOW & BADGE AUDIT
+// ----------------------------------------------------------------------------
 
-const CRC_TABLE = new Uint32Array(256);
-for (let n = 0; n < 256; n++) {
-  let c = n;
-  for (let k = 0; k < 8; k++) {
-    c = (c & 1) ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+function findChromium(): string {
+  const candidates = [
+    '/home/hatch/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome',
+    '/home/hatch/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell',
+    '/opt/meta-chromium/chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome',
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
   }
-  CRC_TABLE[n] = c >>> 0;
+  throw new Error('No headless Chromium binary found');
 }
+
+interface DomAuditResult {
+  clippedCount: number;
+  clippedItems: string[];
+  badgeTotal: number;
+  badgeCounts: Record<string, number>;
+  scrollW: number;
+  scrollH: number;
+  dateFontPx: number;
+  cardHeadlinePx: number;
+}
+
+async function renderWithChromium(html: string): Promise<{ rawPng: Buffer; audit: DomAuditResult }> {
+  const chromePath = findChromium();
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rev5-render-'));
+  const htmlPath = path.join(tmpDir, 'page.html');
+  fs.writeFileSync(htmlPath, html, 'utf8');
+
+  const proc = spawn(
+    chromePath,
+    [
+      '--headless=new',
+      '--no-sandbox',
+      '--disable-gpu',
+      '--disable-dev-shm-usage',
+      '--disable-lcd-text',
+      '--font-render-hinting=none',
+      '--force-color-profile=srgb',
+      '--hide-scrollbars',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${path.join(tmpDir, 'profile')}`,
+      'about:blank',
+    ],
+    { stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+
+  let wsUrl = '';
+  const stderrChunks: string[] = [];
+
+  try {
+    wsUrl = await new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Timed out waiting for Chromium DevTools WS URL')), 15000);
+      proc.stderr.on('data', (d: Buffer) => {
+        const s = d.toString('utf8');
+        stderrChunks.push(s);
+        const m = s.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+        if (m) {
+          clearTimeout(timer);
+          resolve(m[1]);
+        }
+      });
+      proc.on('exit', (code) => {
+        clearTimeout(timer);
+        reject(new Error(`Chromium exited early (${code}): ${stderrChunks.join('')}`));
+      });
+    });
+
+    // Discover page target via HTTP /json
+    const portMatch = wsUrl.match(/:(\d+)\//);
+    if (!portMatch) throw new Error(`Cannot parse port from ${wsUrl}`);
+    const port = portMatch[1];
+    const targetsRes = await fetch(`http://127.0.0.1:${port}/json/list`);
+    const targets = (await targetsRes.json()) as { type: string; webSocketDebuggerUrl: string }[];
+    const pageTarget = targets.find((t) => t.type === 'page');
+    if (!pageTarget) throw new Error('No CDP page target found');
+
+    const ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
+    await new Promise<void>((resolve, reject) => {
+      ws.addEventListener('open', () => resolve());
+      ws.addEventListener('error', (e) => reject(new Error(`WS error: ${String(e)}`)));
+    });
+
+    let seq = 0;
+    const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
+    const events: Record<string, (() => void)[]> = {};
+
+    ws.addEventListener('message', (ev) => {
+      const msg = JSON.parse(String(ev.data));
+      if (msg.id && pending.has(msg.id)) {
+        const p = pending.get(msg.id)!;
+        pending.delete(msg.id);
+        if (msg.error) p.reject(new Error(`CDP ${msg.error.code}: ${msg.error.message}`));
+        else p.resolve(msg.result);
+      } else if (msg.method && events[msg.method]) {
+        const list = events[msg.method].splice(0);
+        for (const fn of list) fn();
+      }
+    });
+
+    const send = (method: string, params: Record<string, unknown> = {}): Promise<any> => {
+      const id = ++seq;
+      ws.send(JSON.stringify({ id, method, params }));
+      return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+    };
+
+    const waitEvent = (method: string): Promise<void> =>
+      new Promise((resolve) => {
+        events[method] = events[method] || [];
+        events[method].push(resolve);
+      });
+
+    await send('Page.enable');
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 1024,
+      height: 1024,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+
+    const loadDone = waitEvent('Page.loadEventFired');
+    await send('Page.navigate', { url: `file://${htmlPath}` });
+    await loadDone;
+
+    // Wait for fonts & run strict DOM overflow + containment + badge + collision audit
+    const evalRes = await send('Runtime.evaluate', {
+      awaitPromise: true,
+      returnByValue: true,
+      expression: `(async () => {
+        await document.fonts.ready;
+        const clippedItems = [];
+        // 1. Container scroll overflow checks
+        const boxSelectors = [
+          '.page', '.eyebrow', '.masthead', '.kpi-cell', '.utc-bar',
+          '.hero-card', '.card', '.panel', '.date-check', '.footer'
+        ];
+        for (const sel of boxSelectors) {
+          document.querySelectorAll(sel).forEach((el, idx) => {
+            if (el.scrollWidth > el.clientWidth + 1) {
+              clippedItems.push(sel + '[' + idx + '] X-overflow ' + el.scrollWidth + '>' + el.clientWidth + ': ' + el.textContent.trim().slice(0, 48));
+            }
+            if (el.scrollHeight > el.clientHeight + 1) {
+              clippedItems.push(sel + '[' + idx + '] Y-overflow ' + el.scrollHeight + '>' + el.clientHeight + ': ' + el.textContent.trim().slice(0, 48));
+            }
+          });
+        }
+        // 2. Wire text strict right-edge containment inside its wire-col
+        document.querySelectorAll('.wire-col').forEach((col, ci) => {
+          const cr = col.getBoundingClientRect();
+          const padR = parseFloat(getComputedStyle(col).paddingRight) || 0;
+          col.querySelectorAll('.wire-txt').forEach((wt, ri) => {
+            const tr = wt.getBoundingClientRect();
+            if (tr.right > cr.right - padR + 0.5) {
+              clippedItems.push('wire col=' + ci + ' row=' + ri + ' right ' + tr.right.toFixed(1) + '>' + (cr.right - padR).toFixed(1) + ': ' + wt.textContent.trim().slice(0, 48));
+            }
+          });
+        });
+        // 3. DATE CHECK lines containment inside .dc-body
+        const dcBody = document.querySelector('.dc-body');
+        const dcR = dcBody.getBoundingClientRect();
+        dcBody.querySelectorAll('.dc-line').forEach((ln, idx) => {
+          if (ln.scrollWidth > dcBody.clientWidth - 10) {
+            clippedItems.push('dc-line[' + idx + '] X-overflow ' + ln.scrollWidth + '>' + (dcBody.clientWidth - 10));
+          }
+          const lr = ln.getBoundingClientRect();
+          if (lr.bottom > dcR.bottom + 0.5) {
+            clippedItems.push('dc-line[' + idx + '] Y-bottom overflow');
+          }
+        });
+        // 4. Card/hero child bottom containment (no shaved source lines!)
+        document.querySelectorAll('.hero-card, .card').forEach((box, idx) => {
+          const br = box.getBoundingClientRect();
+          box.querySelectorAll('.hero-src, .card-src, .card-body, .hero-body').forEach((ch) => {
+            const cr = ch.getBoundingClientRect();
+            if (cr.bottom > br.bottom - 1) {
+              clippedItems.push('box[' + idx + '] child bottom clipped ' + cr.bottom.toFixed(1) + '>' + (br.bottom - 1).toFixed(1) + ': ' + ch.textContent.trim().slice(0, 40));
+            }
+          });
+        });
+        // 5. Map legend containment inside map panel
+        const mapPanel = document.querySelectorAll('.bottom-row .panel')[1];
+        const mpr = mapPanel.getBoundingClientRect();
+        const mlr = mapPanel.querySelector('.map-legend').getBoundingClientRect();
+        if (mlr.bottom > mpr.bottom - 1) {
+          clippedItems.push('map-legend bottom clipped ' + mlr.bottom.toFixed(1) + '>' + (mpr.bottom - 1).toFixed(1));
+        }
+        // 6. Rule-vs-text collision checks (KPIs, UTC bar, Spain chart)
+        document.querySelectorAll('.kpi-cell').forEach((cell, idx) => {
+          const vr = cell.querySelector('.kpi-val').getBoundingClientRect();
+          const lr = cell.querySelector('.kpi-lbl').getBoundingClientRect();
+          if (vr.bottom > lr.top + 0.5) {
+            clippedItems.push('kpi[' + idx + '] val/lbl overlap');
+          }
+        });
+        const utcItems = Array.from(document.querySelectorAll('.utc-bar > *'));
+        for (let i = 0; i < utcItems.length - 1; i++) {
+          if (utcItems[i].getBoundingClientRect().right > utcItems[i + 1].getBoundingClientRect().left + 0.5) {
+            clippedItems.push('utc-bar sibling overlap at ' + i);
+          }
+        }
+        // 7. Rendered badges in DOM
+        const badgeEls = Array.from(document.querySelectorAll('[data-badge]'));
+        const badgeCounts = { OFFICIAL: 0, REPORTED: 0, CLAIM: 0 };
+        for (const b of badgeEls) {
+          const r = b.getBoundingClientRect();
+          if (r.width <= 0 || r.height <= 0 || r.right > 1024.5 || r.bottom > 1024.5) {
+            clippedItems.push('badge story=' + b.dataset.story + ' invisible/out-of-bounds');
+          }
+          badgeCounts[b.dataset.badge] = (badgeCounts[b.dataset.badge] || 0) + 1;
+        }
+        const dateFontPx = parseFloat(getComputedStyle(document.querySelector('.date-title')).fontSize);
+        const cardHeadlinePx = parseFloat(getComputedStyle(document.querySelector('.card-hl')).fontSize);
+        return {
+          clippedCount: clippedItems.length,
+          clippedItems,
+          badgeTotal: badgeEls.length,
+          badgeCounts,
+          scrollW: document.documentElement.scrollWidth,
+          scrollH: document.documentElement.scrollHeight,
+          dateFontPx,
+          cardHeadlinePx
+        };
+      })()`,
+    });
+
+    const audit = evalRes.result.value as DomAuditResult;
+
+    const shot = await send('Page.captureScreenshot', {
+      format: 'png',
+      fromSurface: true,
+    });
+    ws.close();
+
+    return { rawPng: Buffer.from(shot.data, 'base64'), audit };
+  } finally {
+    proc.kill('SIGKILL');
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
+// ----------------------------------------------------------------------------
+// 7. DETERMINISTIC ZERO-DITHER 256-COLOR INDEXED PNG OPTIMIZER (PURE NODE)
+//    Locks exact top 64 editorial colors + weighted median-cut for AA blends.
+// ----------------------------------------------------------------------------
 
 function crc32(buf: Buffer): number {
   let c = 0xffffffff;
   for (let i = 0; i < buf.length; i++) {
-    c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+    c ^= buf[i];
+    for (let k = 0; k < 8; k++) {
+      c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0);
+    }
   }
   return (c ^ 0xffffffff) >>> 0;
 }
@@ -2143,10 +2192,11 @@ function crc32(buf: Buffer): number {
 function makeChunk(type: string, data: Buffer): Buffer {
   const len = Buffer.alloc(4);
   len.writeUInt32BE(data.length, 0);
-  const typeBuf = Buffer.from(type, "ascii");
-  const crcBuf = Buffer.alloc(4);
-  crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
-  return Buffer.concat([len, typeBuf, data, crcBuf]);
+  const tb = Buffer.from(type, 'ascii');
+  const body = Buffer.concat([tb, data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body), 0);
+  return Buffer.concat([len, body, crc]);
 }
 
 function paeth(a: number, b: number, c: number): number {
@@ -2154,260 +2204,243 @@ function paeth(a: number, b: number, c: number): number {
   const pa = Math.abs(p - a);
   const pb = Math.abs(p - b);
   const pc = Math.abs(p - c);
-  if (pa <= pb && pa <= pc) return a;
-  if (pb <= pc) return b;
-  return c;
+  return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
 }
 
-function decodePngToRgb(pngBuf: Buffer): { width: number; height: number; rgb: Uint8Array } {
+function decodePngToRgb(png: Buffer): { width: number; height: number; rgb: Uint8Array } {
+  const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  if (!png.subarray(0, 8).equals(sig)) throw new Error('Invalid PNG signature');
+
   let pos = 8;
   let width = 0;
   let height = 0;
+  let bitDepth = 0;
   let colorType = 0;
   const idatParts: Buffer[] = [];
-  while (pos < pngBuf.length) {
-    const len = pngBuf.readUInt32BE(pos);
-    const type = pngBuf.subarray(pos + 4, pos + 8).toString("ascii");
-    const data = pngBuf.subarray(pos + 8, pos + 8 + len);
-    if (type === "IHDR") {
+
+  while (pos < png.length) {
+    const len = png.readUInt32BE(pos);
+    const type = png.subarray(pos + 4, pos + 8).toString('ascii');
+    const data = png.subarray(pos + 8, pos + 8 + len);
+    pos += 12 + len;
+    if (type === 'IHDR') {
       width = data.readUInt32BE(0);
       height = data.readUInt32BE(4);
+      bitDepth = data[8];
       colorType = data[9];
-    } else if (type === "IDAT") {
+    } else if (type === 'IDAT') {
       idatParts.push(data);
+    } else if (type === 'IEND') {
+      break;
     }
-    pos += 12 + len;
   }
-  const bpp = colorType === 6 ? 4 : colorType === 2 ? 3 : 0;
-  if (!bpp) throw new Error(`Unsupported source PNG colorType=${colorType}`);
-  const raw = zlib.inflateSync(Buffer.concat(idatParts));
+
+  if (bitDepth !== 8 || (colorType !== 2 && colorType !== 6)) {
+    throw new Error(`Unsupported Chromium PNG format bitDepth=${bitDepth} colorType=${colorType}`);
+  }
+
+  const bpp = colorType === 6 ? 4 : 3;
   const stride = width * bpp;
-  const prev = new Uint8Array(stride);
-  const cur = new Uint8Array(stride);
-  const rgb = new Uint8Array(width * height * 3);
+  const raw = zlib.inflateSync(Buffer.concat(idatParts));
+  const recon = new Uint8Array(height * stride);
 
   for (let y = 0; y < height; y++) {
     const f = raw[y * (stride + 1)];
-    const rowOff = y * (stride + 1) + 1;
-    for (let i = 0; i < stride; i++) {
-      const x = raw[rowOff + i];
-      const a = i >= bpp ? cur[i - bpp] : 0;
-      const b = prev[i];
-      const c = i >= bpp ? prev[i - bpp] : 0;
-      let val = x;
-      if (f === 1) val = (x + a) & 0xff;
-      else if (f === 2) val = (x + b) & 0xff;
-      else if (f === 3) val = (x + ((a + b) >> 1)) & 0xff;
-      else if (f === 4) val = (x + paeth(a, b, c)) & 0xff;
-      cur[i] = val;
+    const rowIn = y * (stride + 1) + 1;
+    const rowOut = y * stride;
+    for (let x = 0; x < stride; x++) {
+      const v = raw[rowIn + x];
+      const a = x >= bpp ? recon[rowOut + x - bpp] : 0;
+      const b = y > 0 ? recon[rowOut - stride + x] : 0;
+      const c = y > 0 && x >= bpp ? recon[rowOut - stride + x - bpp] : 0;
+      let val = v;
+      if (f === 1) val = (v + a) & 255;
+      else if (f === 2) val = (v + b) & 255;
+      else if (f === 3) val = (v + ((a + b) >> 1)) & 255;
+      else if (f === 4) val = (v + paeth(a, b, c)) & 255;
+      recon[rowOut + x] = val;
     }
-    for (let x = 0; x < width; x++) {
-      const dst = (y * width + x) * 3;
-      rgb[dst] = cur[x * bpp];
-      rgb[dst + 1] = cur[x * bpp + 1];
-      rgb[dst + 2] = cur[x * bpp + 2];
+  }
+
+  const rgb = new Uint8Array(width * height * 3);
+  if (bpp === 3) {
+    rgb.set(recon);
+  } else {
+    for (let i = 0, j = 0; i < recon.length; i += 4, j += 3) {
+      rgb[j] = recon[i];
+      rgb[j + 1] = recon[i + 1];
+      rgb[j + 2] = recon[i + 2];
     }
-    prev.set(cur);
   }
   return { width, height, rgb };
 }
 
-function filterScanlines(pixels: Uint8Array, width: number, height: number, bpp: number, mode: number): Buffer {
-  const stride = width * bpp;
-  const out = Buffer.alloc(height * (stride + 1));
-  const rowBuf = new Uint8Array(stride);
-  for (let y = 0; y < height; y++) {
-    const curOff = y * stride;
-    const prevOff = (y - 1) * stride;
-    let bestF = mode;
-    if (mode === -1) {
-      let bestScore = Infinity;
-      for (let f = 0; f <= 4; f++) {
-        let score = 0;
-        for (let i = 0; i < stride; i++) {
-          const x = pixels[curOff + i];
-          const a = i >= bpp ? pixels[curOff + i - bpp] : 0;
-          const b = y > 0 ? pixels[prevOff + i] : 0;
-          const c = y > 0 && i >= bpp ? pixels[prevOff + i - bpp] : 0;
-          let d = x;
-          if (f === 1) d = (x - a) & 0xff;
-          else if (f === 2) d = (x - b) & 0xff;
-          else if (f === 3) d = (x - ((a + b) >> 1)) & 0xff;
-          else if (f === 4) d = (x - paeth(a, b, c)) & 0xff;
-          score += d < 128 ? d : 256 - d;
-        }
-        if (score < bestScore) {
-          bestScore = score;
-          bestF = f;
-        }
-      }
-    }
-    for (let i = 0; i < stride; i++) {
-      const x = pixels[curOff + i];
-      const a = i >= bpp ? pixels[curOff + i - bpp] : 0;
-      const b = y > 0 ? pixels[prevOff + i] : 0;
-      const c = y > 0 && i >= bpp ? pixels[prevOff + i - bpp] : 0;
-      let d = x;
-      if (bestF === 1) d = (x - a) & 0xff;
-      else if (bestF === 2) d = (x - b) & 0xff;
-      else if (bestF === 3) d = (x - ((a + b) >> 1)) & 0xff;
-      else if (bestF === 4) d = (x - paeth(a, b, c)) & 0xff;
-      rowBuf[i] = d;
-    }
-    out[y * (stride + 1)] = bestF;
-    out.set(rowBuf, y * (stride + 1) + 1);
-  }
-  return out;
+interface ColorCount {
+  rgb24: number;
+  r: number;
+  g: number;
+  b: number;
+  count: number;
 }
 
-function encodeBestRgbPng(width: number, height: number, rgb: Uint8Array): Buffer {
-  const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 2; // Truecolour RGB
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
-
-  let bestIdat: Buffer | null = null;
-  for (const mode of [-1, 1, 2, 4]) {
-    const filtered = filterScanlines(rgb, width, height, 3, mode);
-    for (const strategy of [zlib.constants.Z_DEFAULT_STRATEGY, zlib.constants.Z_FILTERED]) {
-      const idat = zlib.deflateSync(filtered, { level: 9, strategy });
-      if (!bestIdat || idat.length < bestIdat.length) bestIdat = idat;
-    }
-  }
-  return Buffer.concat([sig, makeChunk("IHDR", ihdr), makeChunk("IDAT", bestIdat!), makeChunk("IEND", Buffer.alloc(0))]);
-}
-
-function encodeBestIndexedPng(width: number, height: number, rgb: Uint8Array): Buffer {
-  // Deterministic exact-top-64 + weighted median-cut 256-color palette (ZERO dithering!)
-  const counts = new Map<number, number>();
-  const totalPx = width * height;
-  for (let i = 0; i < totalPx; i++) {
-    const k = (rgb[i * 3] << 16) | (rgb[i * 3 + 1] << 8) | rgb[i * 3 + 2];
-    counts.set(k, (counts.get(k) || 0) + 1);
+function quantizeIndexed256(width: number, height: number, rgb: Uint8Array): { palette: [number, number, number][]; indices: Uint8Array } {
+  const nPx = width * height;
+  const hist = new Map<number, number>();
+  for (let i = 0; i < rgb.length; i += 3) {
+    const key = (rgb[i] << 16) | (rgb[i + 1] << 8) | rgb[i + 2];
+    hist.set(key, (hist.get(key) || 0) + 1);
   }
 
-  // Sort deterministically by descending count, then ascending RGB key
-  const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  const entries: ColorCount[] = [];
+  for (const [key, count] of hist.entries()) {
+    entries.push({ rgb24: key, r: (key >> 16) & 255, g: (key >> 8) & 255, b: key & 255, count });
+  }
+  // Deterministic sort: count desc, then rgb24 asc
+  entries.sort((a, b) => b.count - a.count || a.rgb24 - b.rgb24);
 
-  const palette: Array<[number, number, number]> = [];
-  if (sorted.length <= 256) {
-    for (const [k] of sorted) palette.push([(k >> 16) & 255, (k >> 8) & 255, k & 255]);
-  } else {
-    // Preserve top 48 most frequent exact colors (paper, ink, flat editorial surfaces)
-    const exactN = 48;
-    const exactSet = new Set<number>();
-    for (let i = 0; i < exactN; i++) {
-      const k = sorted[i][0];
-      exactSet.add(k);
-      palette.push([(k >> 16) & 255, (k >> 8) & 255, k & 255]);
+  if (entries.length <= 256) {
+    const palette: [number, number, number][] = entries.map((e) => [e.r, e.g, e.b]);
+    const map = new Map<number, number>();
+    entries.forEach((e, idx) => map.set(e.rgb24, idx));
+    const indices = new Uint8Array(nPx);
+    for (let p = 0; p < nPx; p++) {
+      const key = (rgb[p * 3] << 16) | (rgb[p * 3 + 1] << 8) | rgb[p * 3 + 2];
+      indices[p] = map.get(key)!;
     }
-    // Median-cut remaining colors into 256 - exactN = 208 buckets
-    type Entry = { r: number; g: number; b: number; w: number };
-    const rem: Entry[] = [];
-    for (let i = exactN; i < sorted.length; i++) {
-      const [k, w] = sorted[i];
-      rem.push({ r: (k >> 16) & 255, g: (k >> 8) & 255, b: k & 255, w });
-    }
-    const boxes: Entry[][] = [rem];
-    const targetBoxes = 256 - exactN;
-    while (boxes.length < targetBoxes) {
-      let bestIdx = -1;
-      let bestMetric = -1;
-      let bestAxis: "r" | "g" | "b" = "r";
-      for (let i = 0; i < boxes.length; i++) {
-        const box = boxes[i];
-        if (box.length < 2) continue;
-        let minR = 255, maxR = 0, minG = 255, maxG = 0, minB = 255, maxB = 0;
-        let wSum = 0;
-        for (const e of box) {
-          if (e.r < minR) minR = e.r;
-          if (e.r > maxR) maxR = e.r;
-          if (e.g < minG) minG = e.g;
-          if (e.g > maxG) maxG = e.g;
-          if (e.b < minB) minB = e.b;
-          if (e.b > maxB) maxB = e.b;
-          wSum += e.w;
-        }
-        const rR = maxR - minR;
-        const rG = maxG - minG;
-        const rB = maxB - minB;
-        const maxRange = Math.max(rR, rG, rB);
-        if (maxRange === 0) continue;
-        const metric = maxRange * Math.log2(wSum + 2);
-        if (metric > bestMetric) {
-          bestMetric = metric;
-          bestIdx = i;
-          bestAxis = rR >= rG && rR >= rB ? "r" : rG >= rB ? "g" : "b";
-        }
-      }
-      if (bestIdx === -1) break;
-      const box = boxes.splice(bestIdx, 1)[0];
-      box.sort((a, b) => a[bestAxis] - b[bestAxis] || a.r - b.r || a.g - b.g || a.b - b.b);
-      let totalW = 0;
-      for (const e of box) totalW += e.w;
-      let acc = 0;
-      let split = 1;
-      for (let i = 0; i < box.length - 1; i++) {
-        acc += box[i].w;
-        if (acc >= totalW / 2) {
-          split = i + 1;
-          break;
-        }
-      }
-      boxes.push(box.slice(0, split), box.slice(split));
-    }
-    for (const box of boxes) {
-      let sw = 0, sr = 0, sg = 0, sb = 0;
-      for (const e of box) {
-        sw += e.w;
-        sr += e.r * e.w;
-        sg += e.g * e.w;
-        sb += e.b * e.w;
-      }
-      palette.push([Math.round(sr / sw), Math.round(sg / sw), Math.round(sb / sw)]);
-    }
+    return { palette, indices };
   }
 
-  // Nearest-color lookup with cache (ZERO dithering!)
+  // Exact lock top 64 flat broadsheet colors; median-cut remaining 192 slots
+  const EXACT_SLOTS = 64;
+  const exact = entries.slice(0, EXACT_SLOTS);
+  const rest = entries.slice(EXACT_SLOTS);
+
+  interface Box {
+    items: ColorCount[];
+    weight: number;
+    rMin: number;
+    rMax: number;
+    gMin: number;
+    gMax: number;
+    bMin: number;
+    bMax: number;
+  }
+
+  const makeBox = (items: ColorCount[]): Box => {
+    let rMin = 255, rMax = 0, gMin = 255, gMax = 0, bMin = 255, bMax = 0, weight = 0;
+    for (const c of items) {
+      if (c.r < rMin) rMin = c.r;
+      if (c.r > rMax) rMax = c.r;
+      if (c.g < gMin) gMin = c.g;
+      if (c.g > gMax) gMax = c.g;
+      if (c.b < bMin) bMin = c.b;
+      if (c.b > bMax) bMax = c.b;
+      weight += c.count;
+    }
+    return { items, weight, rMin, rMax, gMin, gMax, bMin, bMax };
+  };
+
+  const boxes: Box[] = [makeBox(rest)];
+  const targetBoxes = 256 - EXACT_SLOTS;
+
+  while (boxes.length < targetBoxes) {
+    let bestIdx = -1;
+    let bestScore = -1;
+    for (let i = 0; i < boxes.length; i++) {
+      const bx = boxes[i];
+      if (bx.items.length < 2) continue;
+      const span = Math.max((bx.rMax - bx.rMin) * 2, (bx.gMax - bx.gMin) * 3, bx.bMax - bx.bMin);
+      const score = span * Math.sqrt(bx.weight);
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx === -1) break;
+    const bx = boxes.splice(bestIdx, 1)[0];
+    const rSpan = (bx.rMax - bx.rMin) * 2;
+    const gSpan = (bx.gMax - bx.gMin) * 3;
+    const bSpan = bx.bMax - bx.bMin;
+
+    if (gSpan >= rSpan && gSpan >= bSpan) {
+      bx.items.sort((a, b) => a.g - b.g || a.rgb24 - b.rgb24);
+    } else if (rSpan >= bSpan) {
+      bx.items.sort((a, b) => a.r - b.r || a.rgb24 - b.rgb24);
+    } else {
+      bx.items.sort((a, b) => a.b - b.b || a.rgb24 - b.rgb24);
+    }
+
+    const half = bx.weight / 2;
+    let acc = 0;
+    let split = 1;
+    for (let i = 0; i < bx.items.length - 1; i++) {
+      acc += bx.items[i].count;
+      split = i + 1;
+      if (acc >= half) break;
+    }
+    boxes.push(makeBox(bx.items.slice(0, split)));
+    boxes.push(makeBox(bx.items.slice(split)));
+  }
+
+  const palette: [number, number, number][] = exact.map((e) => [e.r, e.g, e.b]);
+  for (const bx of boxes) {
+    let sr = 0, sg = 0, sb = 0, sw = 0;
+    for (const c of bx.items) {
+      sr += c.r * c.count;
+      sg += c.g * c.count;
+      sb += c.b * c.count;
+      sw += c.count;
+    }
+    palette.push([Math.round(sr / sw), Math.round(sg / sw), Math.round(sb / sw)]);
+  }
+
+  // Deterministic palette ordering by luminance + rgb24 (helps PNG scanline filters compress better!)
+  palette.sort((a, b) => {
+    const la = a[0] * 299 + a[1] * 587 + a[2] * 114;
+    const lb = b[0] * 299 + b[1] * 587 + b[2] * 114;
+    return la - lb || a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+  });
+
+  // Map every unique color in image to nearest palette index
   const cache = new Map<number, number>();
-  const indexed = new Uint8Array(totalPx);
-  for (let i = 0; i < totalPx; i++) {
-    const r = rgb[i * 3];
-    const g = rgb[i * 3 + 1];
-    const b = rgb[i * 3 + 2];
-    const k = (r << 16) | (g << 8) | b;
-    let idx = cache.get(k);
-    if (idx === undefined) {
-      let best = 0;
-      let bestD = Infinity;
-      for (let p = 0; p < palette.length; p++) {
-        const dr = r - palette[p][0];
-        const dg = g - palette[p][1];
-        const db = b - palette[p][2];
-        const d = dr * dr * 2 + dg * dg * 4 + db * db * 3;
-        if (d < bestD) {
-          bestD = d;
-          best = p;
-          if (d === 0) break;
-        }
-      }
-      idx = best;
-      cache.set(k, idx);
-    }
-    indexed[i] = idx;
+  for (let i = 0; i < palette.length; i++) {
+    const [r, g, b] = palette[i];
+    cache.set((r << 16) | (g << 8) | b, i);
   }
 
-  const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  for (const e of entries) {
+    if (cache.has(e.rgb24)) continue;
+    let bestI = 0;
+    let bestD = Infinity;
+    for (let i = 0; i < palette.length; i++) {
+      const dr = e.r - palette[i][0];
+      const dg = e.g - palette[i][1];
+      const db = e.b - palette[i][2];
+      // Perceptually weighted Euclidean distance
+      const d = dr * dr * 2 + dg * dg * 4 + db * db;
+      if (d < bestD) {
+        bestD = d;
+        bestI = i;
+      }
+    }
+    cache.set(e.rgb24, bestI);
+  }
+
+  const indices = new Uint8Array(nPx);
+  for (let p = 0; p < nPx; p++) {
+    const key = (rgb[p * 3] << 16) | (rgb[p * 3 + 1] << 8) | rgb[p * 3 + 2];
+    indices[p] = cache.get(key)!;
+  }
+
+  return { palette, indices };
+}
+
+function encodeIndexedPng(width: number, height: number, palette: [number, number, number][], indices: Uint8Array): Buffer {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
   ihdr[8] = 8; // bit depth
-  ihdr[9] = 3; // Indexed-color PNG
+  ihdr[9] = 3; // indexed-color
   ihdr[10] = 0;
   ihdr[11] = 0;
   ihdr[12] = 0;
@@ -2419,291 +2452,156 @@ function encodeBestIndexedPng(width: number, height: number, rgb: Uint8Array): B
     plte[i * 3 + 2] = palette[i][2];
   }
 
+  const buildFiltered = (mode: number): Buffer => {
+    const out = Buffer.alloc(height * (width + 1));
+    const tmp = new Uint8Array(width);
+    for (let y = 0; y < height; y++) {
+      const rowOff = y * width;
+      const outOff = y * (width + 1);
+      if (mode >= 0 && mode <= 4) {
+        out[outOff] = mode;
+        for (let x = 0; x < width; x++) {
+          const v = indices[rowOff + x];
+          const a = x > 0 ? indices[rowOff + x - 1] : 0;
+          const b = y > 0 ? indices[rowOff - width + x] : 0;
+          const c = y > 0 && x > 0 ? indices[rowOff - width + x - 1] : 0;
+          out[outOff + 1 + x] =
+            mode === 0
+              ? v
+              : mode === 1
+                ? (v - a) & 255
+                : mode === 2
+                  ? (v - b) & 255
+                  : mode === 3
+                    ? (v - ((a + b) >> 1)) & 255
+                    : (v - paeth(a, b, c)) & 255;
+        }
+      } else {
+        // Adaptive per-row minimum-sum filter
+        let bestF = 0;
+        let bestSum = Infinity;
+        for (let f = 0; f <= 4; f++) {
+          let sum = 0;
+          for (let x = 0; x < width; x++) {
+            const v = indices[rowOff + x];
+            const a = x > 0 ? indices[rowOff + x - 1] : 0;
+            const b = y > 0 ? indices[rowOff - width + x] : 0;
+            const c = y > 0 && x > 0 ? indices[rowOff - width + x - 1] : 0;
+            const d =
+              f === 0
+                ? v
+                : f === 1
+                  ? (v - a) & 255
+                  : f === 2
+                    ? (v - b) & 255
+                    : f === 3
+                      ? (v - ((a + b) >> 1)) & 255
+                      : (v - paeth(a, b, c)) & 255;
+            sum += d < 128 ? d : 256 - d;
+          }
+          if (sum < bestSum) {
+            bestSum = sum;
+            bestF = f;
+          }
+        }
+        out[outOff] = bestF;
+        for (let x = 0; x < width; x++) {
+          const v = indices[rowOff + x];
+          const a = x > 0 ? indices[rowOff + x - 1] : 0;
+          const b = y > 0 ? indices[rowOff - width + x] : 0;
+          const c = y > 0 && x > 0 ? indices[rowOff - width + x - 1] : 0;
+          tmp[x] =
+            bestF === 0
+              ? v
+              : bestF === 1
+                ? (v - a) & 255
+                : bestF === 2
+                  ? (v - b) & 255
+                  : bestF === 3
+                    ? (v - ((a + b) >> 1)) & 255
+                    : (v - paeth(a, b, c)) & 255;
+        }
+        out.set(tmp, outOff + 1);
+      }
+    }
+    return out;
+  };
+
+  // Deterministic best zlib compression over fixed filters 0..4 + adaptive (-1)
   let bestIdat: Buffer | null = null;
-  for (const mode of [0, 1, 2, -1]) {
-    const filtered = filterScanlines(indexed, width, height, 1, mode);
+  for (const mode of [0, 1, 2, 3, 4, -1]) {
+    const filtered = buildFiltered(mode);
     for (const strategy of [zlib.constants.Z_DEFAULT_STRATEGY, zlib.constants.Z_FILTERED]) {
-      const idat = zlib.deflateSync(filtered, { level: 9, strategy });
-      if (!bestIdat || idat.length < bestIdat.length) bestIdat = idat;
+      const z = zlib.deflateSync(filtered, { level: 9, strategy });
+      if (!bestIdat || z.length < bestIdat.length) {
+        bestIdat = z;
+      }
     }
   }
 
   return Buffer.concat([
-    sig,
-    makeChunk("IHDR", ihdr),
-    makeChunk("PLTE", plte),
-    makeChunk("IDAT", bestIdat!),
-    makeChunk("IEND", Buffer.alloc(0)),
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    makeChunk('IHDR', ihdr),
+    makeChunk('PLTE', plte),
+    makeChunk('IDAT', bestIdat!),
+    makeChunk('IEND', Buffer.alloc(0)),
   ]);
 }
 
-// ============================================================================
-// HEADLESS CHROMIUM CDP RENDERER + DOM OVERFLOW / CLIP AUDIT
-// ============================================================================
-
-const CHROME_CANDIDATES = [
-  "/home/hatch/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome",
-  "/opt/meta-chromium/chrome",
-  "/usr/bin/chromium",
-  "/usr/bin/google-chrome",
-];
-
-function findChrome(): string {
-  for (const p of CHROME_CANDIDATES) {
-    if (fs.existsSync(p)) return p;
-  }
-  throw new Error("No Chromium binary found");
-}
-
-interface DomAudit {
-  clippedCount: number;
-  clippedSamples: string[];
-  judgeWordCount: number;
-  pageOverflowX: number;
-  pageOverflowY: number;
-  bottomEdgeY: number;
-}
-
-async function renderWithCdp(html: string): Promise<{ rawPng: Buffer; domAudit: DomAudit }> {
-  const chromePath = findChrome();
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "rev5-"));
-  const htmlPath = path.join(tmpDir, "page.html");
-  fs.writeFileSync(htmlPath, html, "utf8");
-
-  const proc = spawn(
-    chromePath,
-    [
-      "--headless=new",
-      "--disable-gpu",
-      "--no-sandbox",
-      "--disable-dev-shm-usage",
-      "--hide-scrollbars",
-      "--force-device-scale-factor=1",
-      "--window-size=1024,1024",
-      "--remote-debugging-port=0",
-      "--user-data-dir=" + path.join(tmpDir, "profile"),
-      "about:blank",
-    ],
-    { stdio: ["ignore", "pipe", "pipe"] }
-  );
-
-  try {
-    const wsUrl = await new Promise<string>((resolve, reject) => {
-      let stderr = "";
-      const timeout = setTimeout(() => reject(new Error("Chrome startup timeout: " + stderr)), 15000);
-      proc.stderr.on("data", (chunk: Buffer) => {
-        stderr += chunk.toString("utf8");
-        const m = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/);
-        if (m) {
-          clearTimeout(timeout);
-          resolve(m[1]);
-        }
-      });
-      proc.on("exit", (code) => {
-        clearTimeout(timeout);
-        reject(new Error(`Chrome exited early (${code}): ${stderr}`));
-      });
-    });
-
-    const hostPort = wsUrl.match(/ws:\/\/([^/]+)/)![1];
-    const targetsResp = await fetch(`http://${hostPort}/json/list`);
-    const targets = (await targetsResp.json()) as Array<{ type: string; webSocketDebuggerUrl: string }>;
-    const pageTarget = targets.find((t) => t.type === "page");
-    if (!pageTarget) throw new Error("No page target in Chrome");
-
-    const ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
-    await new Promise<void>((res, rej) => {
-      ws.addEventListener("open", () => res());
-      ws.addEventListener("error", (e) => rej(e));
-    });
-
-    let msgId = 0;
-    const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
-    const listeners = new Map<string, Array<(p: any) => void>>();
-
-    ws.addEventListener("message", (ev) => {
-      const msg = JSON.parse(String(ev.data));
-      if (msg.id && pending.has(msg.id)) {
-        const p = pending.get(msg.id)!;
-        pending.delete(msg.id);
-        if (msg.error) p.reject(new Error(msg.error.message));
-        else p.resolve(msg.result);
-      } else if (msg.method && listeners.has(msg.method)) {
-        for (const fn of listeners.get(msg.method)!) fn(msg.params);
-      }
-    });
-
-    const send = (method: string, params: Record<string, unknown> = {}) =>
-      new Promise<any>((resolve, reject) => {
-        const id = ++msgId;
-        pending.set(id, { resolve, reject });
-        ws.send(JSON.stringify({ id, method, params }));
-      });
-
-    await send("Page.enable");
-    await send("Emulation.setDeviceMetricsOverride", {
-      width: 1024,
-      height: 1024,
-      deviceScaleFactor: 1,
-      mobile: false,
-    });
-
-    const loadDone = new Promise<void>((res) => {
-      listeners.set("Page.loadEventFired", [() => res()]);
-    });
-    await send("Page.navigate", { url: `file://${htmlPath}` });
-    await loadDone;
-
-    // Wait for fonts
-    await send("Runtime.evaluate", {
-      expression: "document.fonts.ready.then(() => true)",
-      awaitPromise: true,
-    });
-
-    // DOM overflow + clipping + JUDGE word audit (STRICT: checks every clipping container & child bounding rect)
-    const evalRes = await send("Runtime.evaluate", {
-      returnByValue: true,
-      expression: `(() => {
-        const clipped = [];
-        // 1. Check all single-line overflow:hidden elements (digest rows, DATE CHECK lines, UTC bar)
-        for (const el of document.querySelectorAll('.dig-row, .dc-line, .utc-bar')) {
-          const sw = el.scrollWidth, cw = el.clientWidth;
-          const sh = el.scrollHeight, ch = el.clientHeight;
-          if (sw > cw + 0.5 || sh > ch + 0.5) {
-            clipped.push(el.className + ' [' + sw + 'x' + sh + ' > ' + cw + 'x' + ch + ']: ' + el.textContent.trim().slice(0, 80));
-          }
-          const rr = el.getBoundingClientRect();
-          const last = el.lastElementChild;
-          if (last) {
-            const lr = last.getBoundingClientRect();
-            if (lr.right > rr.right + 0.5) {
-              clipped.push('RECT:' + el.className + ' [right ' + lr.right.toFixed(1) + ' > ' + rr.right.toFixed(1) + ']: ' + el.textContent.trim().slice(0, 80));
-            }
-          }
-        }
-        // 2. Check all card/panel clipping containers and verify every text child stays inside its container rect
-        for (const box of document.querySelectorAll('.card, .hero-spain, .hero-co, .digest-box, .map-box, .date-check')) {
-          const sw = box.scrollWidth, cw = box.clientWidth;
-          const sh = box.scrollHeight, ch = box.clientHeight;
-          if (sw > cw + 0.5 || sh > ch + 0.5) {
-            clipped.push('BOX:' + box.className + ' [' + sw + 'x' + sh + ' > ' + cw + 'x' + ch + ']');
-          }
-          const br = box.getBoundingClientRect();
-          for (const child of box.querySelectorAll('.check-clip, .src-line, .kicker-row')) {
-            const cr = child.getBoundingClientRect();
-            if (cr.right > br.right - 0.5 || cr.bottom > br.bottom - 0.5 || cr.left < br.left + 0.5) {
-              clipped.push('CHILD_CLIP:' + child.className + ' in ' + box.className + ' [' + cr.bottom.toFixed(1) + '>' + br.bottom.toFixed(1) + ']: ' + child.textContent.trim().slice(0, 60));
-            }
-          }
-        }
-        const page = document.querySelector('.page');
-        const txt = document.body.innerText || '';
-        const judgeMatches = (txt.match(/\\bjudge\\b/gi) || []).length;
-        const lastEl = page.lastElementChild;
-        const bottomEdgeY = lastEl ? Math.round(lastEl.getBoundingClientRect().bottom) : 0;
-        return {
-          clippedCount: clipped.length,
-          clippedSamples: clipped,
-          judgeWordCount: judgeMatches,
-          pageOverflowX: page.scrollWidth - page.clientWidth,
-          pageOverflowY: page.scrollHeight - page.clientHeight,
-          bottomEdgeY,
-        };
-      })()`,
-    });
-    const domAudit = evalRes.result.value as DomAudit;
-
-    const shot = await send("Page.captureScreenshot", {
-      format: "png",
-      fromSurface: true,
-    });
-    ws.close();
-    return { rawPng: Buffer.from(shot.data, "base64"), domAudit };
-  } finally {
-    proc.kill("SIGKILL");
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  }
-}
-
-// ============================================================================
-// MAIN EXECUTION
-// ============================================================================
+// ----------------------------------------------------------------------------
+// 8. MAIN ENTRYPOINT
+// ----------------------------------------------------------------------------
 
 async function main() {
-  const args = process.argv.slice(2);
-  const auditModules = args.includes("--audit-modules");
-  const modeArg = args.find((a) => a.startsWith("--mode="))?.split("=")[1] || "auto";
-  const outArg = args.find((a) => a.startsWith("--out="))?.split("=")[1] || "entry.png";
-  const outPath = path.resolve(outArg);
+  const outArgIdx = process.argv.indexOf('--out');
+  const outPath =
+    outArgIdx !== -1 && process.argv[outArgIdx + 1]
+      ? path.resolve(process.argv[outArgIdx + 1])
+      : path.resolve(path.dirname(new URL(import.meta.url).pathname), 'entry.png');
 
-  if (auditModules) {
-    const names = [
-      "1:Header+Numbers+Regions+UTC",
-      "2:+3 Heroes (Spain/Taiwan/Hormuz)",
-      "3:+12 Cards (4x3 grid)",
-      "4:+2-Col Digest + World Map",
-      "5:+DATE CHECK + Legend (Full)",
-    ];
-    let prevRgb = 0;
-    let prevIdx = 0;
-    console.log("=== PER-MODULE PNG BYTE BUDGET AUDIT ===");
-    for (let s = 1; s <= 5; s++) {
-      const { html } = buildHtml(s);
-      const { rawPng } = await renderWithCdp(html);
-      const { width, height, rgb } = decodePngToRgb(rawPng);
-      const rgbPng = encodeBestRgbPng(width, height, rgb);
-      const idxPng = encodeBestIndexedPng(width, height, rgb);
-      console.log(
-        `Stage ${names[s - 1].padEnd(36)} | RGB=${String(rgbPng.length).padStart(7)} B (+${String(rgbPng.length - prevRgb).padStart(6)}) | IDX256=${String(idxPng.length).padStart(7)} B (+${String(idxPng.length - prevIdx).padStart(6)})`
-      );
-      prevRgb = rgbPng.length;
-      prevIdx = idxPng.length;
+  const stats = computeStats();
+  const { svg: mapSvg, minPinPx } = buildWorldMap();
+  const html = buildHtml(stats, mapSvg);
+
+  const { rawPng, audit } = await renderWithChromium(html);
+
+  // Strict DOM assertions
+  if (audit.scrollW !== 1024 || audit.scrollH !== 1024) {
+    throw new Error(`Viewport mismatch: scroll=${audit.scrollW}x${audit.scrollH}`);
+  }
+  if (audit.badgeTotal !== stats.total) {
+    throw new Error(`DOM badge total (${audit.badgeTotal}) !== data total (${stats.total})`);
+  }
+  for (const b of ['OFFICIAL', 'REPORTED', 'CLAIM'] as Badge[]) {
+    if ((audit.badgeCounts[b] || 0) !== stats.badgeCounts[b]) {
+      throw new Error(`DOM badge ${b} (${audit.badgeCounts[b]}) !== data (${stats.badgeCounts[b]})`);
     }
-    return;
   }
 
-  const { html, stats } = buildHtml(5);
-  const { rawPng, domAudit } = await renderWithCdp(html);
   const { width, height, rgb } = decodePngToRgb(rawPng);
-
-  const rgbPng = encodeBestRgbPng(width, height, rgb);
-  const idxPng = encodeBestIndexedPng(width, height, rgb);
-
-  let finalPng: Buffer;
-  let fmt: string;
-  if (modeArg === "rgb") {
-    finalPng = rgbPng;
-    fmt = "RGB24";
-  } else if (modeArg === "indexed") {
-    finalPng = idxPng;
-    fmt = "IDX256";
-  } else {
-    // Auto: prefer lossless RGB24 if <= 220 KB, otherwise clean non-dithered IDX256
-    if (rgbPng.length <= 220_000) {
-      finalPng = rgbPng;
-      fmt = "RGB24";
-    } else {
-      finalPng = idxPng;
-      fmt = "IDX256";
-    }
+  if (width !== 1024 || height !== 1024) {
+    throw new Error(`Unexpected screenshot size ${width}x${height}`);
   }
+
+  const { palette, indices } = quantizeIndexed256(width, height, rgb);
+  const optPng = encodeIndexedPng(width, height, palette, indices);
+  const sha256 = crypto.createHash('sha256').update(optPng).digest('hex');
 
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
-  fs.writeFileSync(outPath, finalPng);
+  fs.writeFileSync(outPath, optPng);
 
-  const sha = crypto.createHash("sha256").update(finalPng).digest("hex");
-  const regStr = REGION_ORDER.map((r) => `${r}=${stats.regionCounts[r]}`).join(" ");
-
+  const regSummary = REGION_ORDER.map((r) => `${r.key}=${stats.regionCounts[r.key]}`).join(' ');
   console.log(
-    `format=${fmt}, rgb_bytes=${rgbPng.length}, idx_bytes=${idxPng.length}, final_bytes=${finalPng.length}, sha256=${sha}`
+    `ok rev5r news-image-20261129 1024x1024 ct=3 palette=${palette.length} rawRgbPng=${rawPng.length} bytes=${optPng.length} sha256=${sha256}`,
   );
   console.log(
-    `stories=${stats.totalStories}, regions=${REGION_ORDER.length}, beats=${Object.keys(stats.beatCounts).length}, scenes=${stats.scenes}, also_on=${stats.digestCount}, official=${stats.badgeCounts.OFFICIAL}, reported=${stats.badgeCounts.REPORTED}, claim=${stats.badgeCounts.CLAIM}, min_pin_px=${stats.minPinPx.toFixed(2)} (${stats.minPair}), clipped=${domAudit.clippedCount}, judge_words=${domAudit.judgeWordCount}, overflow=${domAudit.pageOverflowX}x${domAudit.pageOverflowY}, bottom_y=${domAudit.bottomEdgeY}`
+    `stories=${stats.total}, regions=${stats.regions}, beats=${stats.beats}, scenes=${stats.scenes}, also_on=${stats.alsoOn}, official=${stats.badgeCounts.OFFICIAL}, reported=${stats.badgeCounts.REPORTED}, claim=${stats.badgeCounts.CLAIM}, dom_badges=${audit.badgeTotal}, min_pin_px=${minPinPx.toFixed(2)}, date_px=${audit.dateFontPx}, card_hl_px=${audit.cardHeadlinePx}, clipped=${audit.clippedCount}`,
   );
-  console.log(`regions: ${regStr}`);
-  if (domAudit.clippedSamples.length > 0) {
-    console.log("CLIPPED SAMPLES:");
-    for (const s of domAudit.clippedSamples) console.log("  - " + s);
+  console.log(`regions: ${regSummary}`);
+  if (audit.clippedCount > 0) {
+    console.error('CLIPPED ITEMS:');
+    for (const item of audit.clippedItems) console.error('  - ' + item);
+    process.exitCode = 1;
   }
 }
 
