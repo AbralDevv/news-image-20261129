@@ -172,3 +172,35 @@ Visually counted every pill across `out/crop-heroes.png`, `out/crop-mid.png`, an
 1. **Render 1 (`483,986` B, `min_pin_px=19.22`, `clipped=0`):** Built fresh RGB canvas + wide `0.62em`/`0.68em` 3x-supersampled SDF stroke font; achieved 13/13 300px readability immediately, but caught slight masthead top clearance, Hero #3 plaque bottom border proximity, Hero #1 `"176 MAJ"` slight overlap with hemicycle dots, tight ALSO ON vertical wrapping, and Greenland near top frame.
 2. **Render 2 (`469,778` B, `min_pin_px=18.43`, `clipped=0`):** Added crisp masthead and hero body breathing room, raised pictured headlines to `16.5px` bold, lowered Greenland to `<= 73.2N`, snapped integer divider rules, added `Z_FILTERED` deterministic deflate candidate, and expanded ALSO ON vertical space. Caught consecutive 1-line ALSO ON pills touching and Pin `#11` white halo kissing right map border.
 3. **Render 3 Final (`472,954` B, `min_pin_px=18.43`, `clipped=0`):** Reduced compact pill height to `9.0px` with `11.2px` minimum single-line row height in ALSO ON (clean whitespace between all 43 pills), nudged Pin `#11` inward (`dxPx=11`) for a clean right ocean margin while preserving distinct NZ North/South Islands and Cook Strait (`out/crop-nz6x.png`).
+
+
+---
+
+## 7. REV3 Rebuild — TrueType Editorial Broadsheet, 13 Full-Bleed SVG Scenes & Top-3 Gap Closure
+
+### Metadata
+- **Session ID:** `53ea60ae-3b29-40ba-8ec1-4dd0c00d2bf1`
+- **Account:** `akun6`
+- **Model:** `gemini-4-neon-xhigh`
+- **Build Type:** 100% fresh rewrite of `render.ts` (HTML/CSS + SVG TrueType editorial renderer) and `main.ts` (zero-dependency Node 22 PNG verifier + deterministic writer) written from scratch in this session. Zero lines read or copied from prior `main.ts`.
+- **Output Format:** `1024 x 1024`, 8-bit/color Truecolour RGB PNG (`color_type=2`, non-interlaced, lossless optimize level 9).
+- **File Size:** **`369,751` bytes** (`361.1 KiB`, `-103.2 KB` vs rev2's `472,954` B, well under 1 MiB cap).
+
+### Determinism & Render Verification
+- **4-Way Byte-Identical Proof (`entry.png` == `out/entry.png` == `out1/entry.png` == `out2/entry.png`, plus 2x `render.ts` runs):**
+  - `entry.png` SHA-256: `21cadc41f49967f5d0b8846d8428a6d032c56d44576fab4f59485f4cd1ce6aa1`
+  - `rev3-300px.png` (PIL `Resampling.LANCZOS`) SHA-256: `49d231ab62fb98c246759f5d064eedada6db6c370bf6adf1067c2ba8ffe8c0e8` (`129,925` bytes)
+- **Stdout Audit Line:**
+  ```text
+  stories=43, regions=11, scenes=13, also_on=30, official=27, reported=14, claim=2, min_pin_px=19.5, clipped=0, bytes=369751
+  regions: EUROPE=6 E. EUROPE=5 MIDDLE EAST=6 AFRICA=3 S. ASIA=3 E. ASIA=4 SE ASIA=3 OCEANIA=4 N. AMERICA=3 LATAM=3 WORLD=3
+  ```
+
+### Key Rev3 Upgrades
+1. **Build Pipeline Upgrade (TrueType + Full-Bleed SVG):** Replaced hand-rolled stroke font & small schematic boxes with publication-grade `Noto Serif` / `Noto Sans` TrueType typography + 13 full-bleed custom editorial SVG illustrations rendered deterministically via headless Chromium (`render.ts`) and verified/delivered by stdlib-only `main.ts` (PNG magic, IHDR RGB check, per-chunk CRC-32, SHA-256).
+2. **Rev2 Defects Fixed:** (a) Rev2 Card #12 mismatch resolved completely by elevating **Strait of Hormuz burning tanker (`CLAIM`)** to **Hero #3** (headline, body, and burning-tanker SVG 100% consistent) and splitting **Riyadh Houthi missile intercept (`OFFICIAL`)** into its own dispatch `#22`; (b) **Hero #1 Spain** downgraded `OFFICIAL -> REPORTED` (pre-vote polling `[EST]`), with full 43/43 badge audit (`OFFICIAL 27 · REPORTED 14 · CLAIM 2`) + explicit footer legend.
+3. **Heroes & Impact:** 3 distinct dramatic heroes (Spain ballot box + hemicycle, Taipei 101 + nuclear check + 22-seat bar, Hormuz burning tanker), each with dark caption bar and 1-line `WHY IT MATTERS`.
+4. **Verified Sunday Morning Stories Added/Promoted (0 Fabricated Results):** Promoted Victoria Labor fall (`12 yrs` ended, `#4`) and Netanyahu–Eisenkot unity talks (`#5`), added Kamchatka M6.7 (`01:15` Sun local, `#7`), Gyeongju wildfire (`01:36` Sun, contained 7 hrs, `#8`), Queensland/Brisbane crash (`~04:00` Sun, 4 teens killed, `#34`), and Piura `143mm` flood (`#9`). Verified LA M5.0 quake occurred Sat 28 Nov `17:30 UTC` (`09:30 PST`) — kept explicitly in `DATE CHECK` with exact timestamp. Removed weak rev2 items (Forbes Egypt summit, BBC Kate documentary, K League 2, Thu 26 Kuwait carryover).
+5. **Numbers Strip Upgraded (0 Market Prices / 0 Estimates):** Replaced `$95.44 Brent` and `3M+ [EST] TSA` with 7 verified Sunday figures (`38.7m`, `176`, `62.79%`, `12 yrs`, `113`, `M6.7`, `143mm`), programmatically cross-checked against their exact stories.
+6. **300px Legibility & Layout Craft:** Added `SUNDAY CLOCK` hourly timeline, `#3`-style gold-on-navy tag strips on all 10 secondary scenes, single-line non-wrapping `ALSO ON` (`14–43`, zero ellipsis), red-framed 3-row `DATE CHECK`, and world map with 13 cleanly separated pins (`min_pin_px=19.5`) and unobstructed NZ North/South Islands. **300px LANCZOS audit: 13/13 scene headlines + 7/7 numbers cleanly readable.**
+7. **Render-Based Badge Recount (43/43 PASS):** Heroes `1 OFF / 1 RPT / 1 CLM` · Secondary `8 OFF / 2 RPT / 0 CLM` · Also On Left `9 OFF / 5 RPT / 1 CLM` · Also On Right `9 OFF / 6 RPT / 0 CLM` → Total **`OFFICIAL 27 · REPORTED 14 · CLAIM 2`**, matching footer and stdout identically.
