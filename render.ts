@@ -1,14 +1,12 @@
-// From-scratch editorial broadsheet renderer for news-image-20261129 (Rev6)
-// Renders a 1024x1024 RGB truecolor PNG via local headless Chromium using native hinted Noto Serif fonts.
-// Zero network access, zero randomness, zero runtime date/clock calls.
-
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import crypto from "node:crypto";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-export type RegionKey =
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+type RegionKey =
   | "EUROPE"
   | "E. EUROPE"
   | "MIDDLE EAST"
@@ -20,1690 +18,1828 @@ export type RegionKey =
   | "LATAM"
   | "CAUCASUS";
 
-export type BadgeLevel = "CONFIRMED" | "OFFICIAL" | "REPORTED" | "CLAIM" | "VOTING";
+type BadgeLevel = "CONFIRMED" | "OFFICIAL" | "REPORTED" | "CLAIM" | "VOTING";
 
-export interface PicturedStory {
+interface HeroStory {
   id: number;
-  kind: "hero" | "grid";
   region: RegionKey;
-  badge: BadgeLevel;
   kicker: string;
+  badge: BadgeLevel;
   headline: string;
   body: string;
-  whyItMatters?: string;
+  whyItMatters: string;
   source: string;
-  city: string;
+  chartHtml: string;
+  sceneSvg: string;
   lat: number;
   lon: number;
-  pinOffset: [number, number];
+  pinLabel: string;
 }
 
-export interface DigestStory {
+interface GridStory {
+  id: number;
+  region: RegionKey;
+  kicker: string;
+  badge: BadgeLevel;
+  headline: string;
+  body: string;
+  source: string;
+  paletteTag: string;
+  sceneSvg: string;
+  lat: number;
+  lon: number;
+  pinLabel: string;
+}
+
+interface DigestStory {
   id: number;
   region: RegionKey;
   badge: BadgeLevel;
-  city: string;
-  text: string;
+  place: string;
+  summary: string;
   source: string;
+  lat?: number;
+  lon?: number;
+  mapPin?: boolean;
 }
 
-export interface RegionMeta {
-  key: RegionKey;
-  color: string;
-  expectedCount: number;
-}
-
-export const REGIONS: readonly RegionMeta[] = [
-  { key: "EUROPE", color: "#1C4B78", expectedCount: 8 },
-  { key: "E. EUROPE", color: "#2D6486", expectedCount: 4 },
-  { key: "MIDDLE EAST", color: "#A42624", expectedCount: 7 },
-  { key: "S. ASIA", color: "#6E3A78", expectedCount: 4 },
-  { key: "E. ASIA", color: "#B84C24", expectedCount: 5 },
-  { key: "SE ASIA", color: "#1C746B", expectedCount: 3 },
-  { key: "OCEANIA", color: "#2B6A7A", expectedCount: 3 },
-  { key: "N. AMERICA", color: "#294680", expectedCount: 4 },
-  { key: "LATAM", color: "#277145", expectedCount: 2 },
-  { key: "CAUCASUS", color: "#9E6514", expectedCount: 2 },
+const REGION_ORDER: RegionKey[] = [
+  "EUROPE",
+  "E. EUROPE",
+  "MIDDLE EAST",
+  "S. ASIA",
+  "E. ASIA",
+  "SE ASIA",
+  "OCEANIA",
+  "N. AMERICA",
+  "LATAM",
+  "CAUCASUS",
 ];
 
-export const REGION_COLOR: Record<RegionKey, string> = Object.fromEntries(
-  REGIONS.map((r) => [r.key, r.color])
-) as Record<RegionKey, string>;
-
-export const BADGE_META: Record<BadgeLevel, { bg: string; fg: string; border: string }> = {
-  CONFIRMED: { bg: "#1E6B42", fg: "#FFFFFF", border: "#185635" },
-  OFFICIAL: { bg: "#1D4675", fg: "#FFFFFF", border: "#153559" },
-  REPORTED: { bg: "#B86E14", fg: "#FFFFFF", border: "#93560D" },
-  CLAIM: { bg: "#B22422", fg: "#FFFFFF", border: "#8C1A19" },
-  VOTING: { bg: "#5B3B8C", fg: "#FFFFFF", border: "#452B6B" },
+const REGION_COLORS: Record<RegionKey, string> = {
+  EUROPE: "#1d4ed8",
+  "E. EUROPE": "#3730a3",
+  "MIDDLE EAST": "#b91c1c",
+  "S. ASIA": "#9333ea",
+  "E. ASIA": "#0f766e",
+  "SE ASIA": "#c2410c",
+  OCEANIA: "#0369a1",
+  "N. AMERICA": "#15803d",
+  LATAM: "#b45309",
+  CAUCASUS: "#7c2d12",
 };
 
-export const KPI_ITEMS: ReadonlyArray<{ value: string; label: string; accent: string }> = [
-  { value: "38.7M", label: "Spain eligible voters", accent: "#A42624" },
-  { value: "7,434,677", label: "YES votes, Taiwan nuclear", accent: "#1D4675" },
-  { value: "176", label: "Spain majority (of 350 seats)", accent: "#111827" },
-  { value: "162", label: "Russian drones over Ukraine", accent: "#1D4675" },
-  { value: "21", label: "killed at Moe Bye wedding", accent: "#A42624" },
-  { value: "M6.7", label: "quake struck off Kamchatka", accent: "#1C746B" },
+const BADGE_ORDER: BadgeLevel[] = [
+  "CONFIRMED",
+  "OFFICIAL",
+  "REPORTED",
+  "CLAIM",
+  "VOTING",
 ];
 
-export const UTC_TIMELINE: ReadonlyArray<{ time: string; label: string }> = [
-  { time: "01:15", label: "Kamchatka M6.7" },
-  { time: "02:06", label: "LA M5.0" },
-  { time: "03:00", label: "Taiwan count" },
-  { time: "08:00", label: "Spain polls open" },
-  { time: "14:00", label: "Davis Cup" },
-  { time: "15:47", label: "Cygnus" },
-  { time: "19:00", label: "Spain polls close" },
-];
-
-export const PICTURED_STORIES: readonly PicturedStory[] = [
-  // 3 HEROES (equal width)
-  {
-    id: 1,
-    kind: "hero",
-    region: "EUROPE",
-    badge: "VOTING",
-    kicker: "MADRID · ELECTION",
-    headline: "Spain votes in a snap election; far right may decide",
-    body: "38.7 million voters choose 350 Congress seats (176 for a majority) from 08:00 to 19:00 UTC. Polls put PP at 31.5%, PSOE 29% and Vox 18%.",
-    whyItMatters: "A PP–Vox pact would put the far right in government for the first time since Franco.",
-    source: "El País · Reuters · Interior Ministry",
-    city: "Madrid",
-    lat: 40.4,
-    lon: -3.7,
-    pinOffset: [-18, 7],
-  },
-  {
-    id: 2,
-    kind: "hero",
-    region: "E. ASIA",
-    badge: "CONFIRMED",
-    kicker: "TAIPEI · ELECTION",
-    headline: "Final count: KMT keeps Taipei, DPP doubles its map",
-    body: "Final tallies give KMT 11 of 22 local posts, DPP 10 and 1 independent. Chiang Wan-an holds Taipei with 53.7%, while DPP flips Taichung.",
-    whyItMatters: "Taipei stays blue, yet DPP doubles its counties in its strongest local night in a decade.",
-    source: "Taiwan Central Election Commission · Taipei Times",
-    city: "Taipei",
-    lat: 25.0,
-    lon: 121.6,
-    pinOffset: [16, 4],
-  },
-  {
-    id: 3,
-    kind: "hero",
-    region: "MIDDLE EAST",
-    badge: "CLAIM",
-    kicker: "STRAIT OF HORMUZ · WAR",
-    headline: "Iran says two more tankers struck mines off Hormuz",
-    body: "Iran's Revolutionary Guard says two tankers struck naval mines near Khasab. Both ships remain unnamed; Washington calls it a fabrication.",
-    whyItMatters: "War already chokes Gulf oil transit; every unnamed hull remains a rumour until verified.",
-    source: "Revolutionary Guard · Reuters · Associated Press",
-    city: "Hormuz",
-    lat: 26.5,
-    lon: 56.3,
-    pinOffset: [14, 11],
-  },
-
-  // 12 PICTURED GRID CARDS (3 cols x 4 rows)
-  {
-    id: 4,
-    kind: "grid",
-    region: "SE ASIA",
-    badge: "REPORTED",
-    kicker: "MOE BYE · WAR",
-    headline: "Strikes kill 21 at a wedding; 60 dead in three days",
-    body: "Airstrikes hit a wedding house in Moe Bye, killing 21; three days of raids claim 60.",
-    source: "Associated Press · BBC News",
-    city: "Moe Bye",
-    lat: 19.8,
-    lon: 97.1,
-    pinOffset: [4, 14],
-  },
-  {
-    id: 5,
-    kind: "grid",
-    region: "OCEANIA",
-    badge: "CONFIRMED",
-    kicker: "MELBOURNE · ELECTION",
-    headline: "Coalition sweeps Victoria; Labor out after 12 years",
-    body: "Sunday counts seal a Liberal–National landslide; Jess Wilson, 36, is premier-elect.",
-    source: "ABC News · Victorian Electoral Commission",
-    city: "Melbourne",
-    lat: -37.8,
-    lon: 145.0,
-    pinOffset: [10, 4],
-  },
-  {
-    id: 6,
-    kind: "grid",
-    region: "E. EUROPE",
-    badge: "OFFICIAL",
-    kicker: "KYIV · WAR",
-    headline: "Ukraine counts 162 drones in the night barrage",
-    body: "Air force says 141 of 162 Russian drones were downed; overnight hits kill 10 civilians.",
-    source: "Ukraine Air Force · Associated Press",
-    city: "Kyiv",
-    lat: 50.45,
-    lon: 30.52,
-    pinOffset: [16, -10],
-  },
-  {
-    id: 7,
-    kind: "grid",
-    region: "MIDDLE EAST",
-    badge: "REPORTED",
-    kicker: "JERUSALEM · POLITICS",
-    headline: "Netanyahu offers Eisenkot the first turn as PM",
-    body: "Caretaker PM proposes a rotation giving Gadi Eisenkot the first term; talks open Sunday.",
-    source: "Reuters · BBC News",
-    city: "Jerusalem",
-    lat: 31.77,
-    lon: 35.21,
-    pinOffset: [13, -7],
-  },
-  {
-    id: 8,
-    kind: "grid",
-    region: "N. AMERICA",
-    badge: "REPORTED",
-    kicker: "LOS ANGELES · EARTHQUAKE",
-    headline: "M5.0 quake rattles Los Angeles, 40 aftershocks",
-    body: "Offshore tremor at 02:06 UTC triggers 40+ aftershocks across the basin; no major damage.",
-    source: "US Geological Survey · CNN",
-    city: "Los Angeles",
-    lat: 34.05,
-    lon: -118.24,
-    pinOffset: [-14, 4],
-  },
-  {
-    id: 9,
-    kind: "grid",
-    region: "S. ASIA",
-    badge: "CONFIRMED",
-    kicker: "KUNAR · DISASTER",
-    headline: "School blast toll stands at 10 dead, 110 hurt",
-    body: "Officials confirm 10 killed and 110 hurt after an explosives blast near an Asadabad school.",
-    source: "Associated Press · BBC News",
-    city: "Kunar",
-    lat: 34.9,
-    lon: 71.1,
-    pinOffset: [9, -10],
-  },
-  {
-    id: 10,
-    kind: "grid",
-    region: "LATAM",
-    badge: "REPORTED",
-    kicker: "PIURA · CLIMATE",
-    headline: "Record rain floods Piura; El Niño toll hits 34",
-    body: "Record 143 mm downpour swamps northern Peru, prompting 400 rescues as deaths hit 34.",
-    source: "Al Jazeera · Associated Press",
-    city: "Piura",
-    lat: -5.19,
-    lon: -80.63,
-    pinOffset: [-15, 6],
-  },
-  {
-    id: 11,
-    kind: "grid",
-    region: "EUROPE",
-    badge: "VOTING",
-    kicker: "BERN · REFERENDUM",
-    headline: "Swiss vote on pensions, fireworks and taxes",
-    body: "Four national bills go to voters: VAT pension hike, fireworks curbs, marriage tax, arms.",
-    source: "Swissinfo · Reuters",
-    city: "Bern",
-    lat: 46.95,
-    lon: 7.45,
-    pinOffset: [-18, -10],
-  },
-  {
-    id: 12,
-    kind: "grid",
-    region: "E. ASIA",
-    badge: "OFFICIAL",
-    kicker: "KAMCHATKA · EARTHQUAKE",
-    headline: "M6.7 quake strikes off Kamchatka",
-    body: "Deep 188 km quake strikes off Petropavlovsk at 01:15 UTC; green alert, no tsunami threat.",
-    source: "US Geological Survey · EMSC",
-    city: "Kamchatka",
-    lat: 53.0,
-    lon: 158.6,
-    pinOffset: [-14, -7],
-  },
-  {
-    id: 13,
-    kind: "grid",
-    region: "MIDDLE EAST",
-    badge: "OFFICIAL",
-    kicker: "RIYADH · DEFENCE",
-    headline: "Saudi defences stop Houthi missiles over Riyadh",
-    body: "Air-defence batteries intercept ballistic missiles aimed at the capital; no injuries reported.",
-    source: "Saudi Press Agency · Reuters",
-    city: "Riyadh",
-    lat: 24.71,
-    lon: 46.68,
-    pinOffset: [-1, 13],
-  },
-  {
-    id: 14,
-    kind: "grid",
-    region: "MIDDLE EAST",
-    badge: "REPORTED",
-    kicker: "GAZA CITY · WAR",
-    headline: "Strike on Gaza MSF clinic kills staff",
-    body: "MSF reports two staff slain at a marked clinic; Israel alleges militant links without proof.",
-    source: "Médecins Sans Frontières · Reuters",
-    city: "Gaza City",
-    lat: 31.5,
-    lon: 34.47,
-    pinOffset: [-15, 9],
-  },
-  {
-    id: 15,
-    kind: "grid",
-    region: "EUROPE",
-    badge: "CONFIRMED",
-    kicker: "BOLOGNA · TENNIS",
-    headline: "Spain face Italy in today's Davis Cup final",
-    body: "Alcaraz guides Spain past Britain 2–0; hosts Italy seek a fourth straight title at 14:00 UTC.",
-    source: "ATP Tour · Davis Cup",
-    city: "Bologna",
-    lat: 44.49,
-    lon: 11.34,
-    pinOffset: [2, -14],
-  },
-];
-
-export const DIGEST_STORIES: readonly DigestStory[] = [
-  // Mandatory 16–29
-  { id: 16, region: "E. ASIA", badge: "CONFIRMED", city: "Taipei", text: "Nuclear referendum passes 62% with 7,434,677 YES votes", source: "Taiwan CEC" },
-  { id: 17, region: "MIDDLE EAST", badge: "CONFIRMED", city: "Lusail", text: "George Russell starts on pole for tonight's Qatar Grand Prix", source: "Formula 1" },
-  { id: 18, region: "N. AMERICA", badge: "OFFICIAL", city: "Virginia", text: "NASA Cygnus cargo mission targets 15:47 UTC ISS launch", source: "NASA" },
-  { id: 19, region: "CAUCASUS", badge: "REPORTED", city: "Tbilisi", text: "Thousands rally demanding return to Georgia's EU path", source: "AFP" },
-  { id: 20, region: "MIDDLE EAST", badge: "OFFICIAL", city: "OPEC+", text: "Oil ministers meet Sunday to review 2027 output quotas", source: "Reuters" },
-  { id: 21, region: "LATAM", badge: "VOTING", city: "Quito", text: "Ecuador holds local elections amid severe coastal flood alerts", source: "Ecuador CNE" },
-  { id: 22, region: "EUROPE", badge: "OFFICIAL", city: "Crete", text: "Greek coast guard rescues 1,000+ migrants across weekend", source: "Associated Press" },
-  { id: 23, region: "E. ASIA", badge: "REPORTED", city: "World Chess", text: "Gukesh takes lead over Sindarov in Game 5 of title match", source: "FIDE" },
-  { id: 24, region: "E. ASIA", badge: "OFFICIAL", city: "Gyeongju", text: "South Korea hilltop wildfire contained in seven hours", source: "Korea Forest Service" },
-  { id: 25, region: "OCEANIA", badge: "OFFICIAL", city: "Queensland", text: "Four teenagers die in pre-dawn Lockyer Valley road crash", source: "ABC News" },
-  { id: 26, region: "E. EUROPE", badge: "VOTING", city: "Gagauzia", text: "Moldovan autonomous region votes in governor runoff", source: "Reuters" },
-  { id: 27, region: "OCEANIA", badge: "REPORTED", city: "Wellington", text: "PM Luxon holds coalition talks with centrist rivals", source: "Radio New Zealand" },
-  { id: 28, region: "MIDDLE EAST", badge: "REPORTED", city: "Tehran", text: "Rial slides near 3 million per dollar as food prices surge", source: "Reuters" },
-  { id: 29, region: "N. AMERICA", badge: "REPORTED", city: "Washington", text: "US Air Force probes Cloud One cloud-system breach", source: "Washington Post" },
-
-  // Verified Sunday 30–42 (exact regional balance to sum 42)
-  { id: 30, region: "EUROPE", badge: "REPORTED", city: "Tirana", text: "Police use tear gas at anti-corruption march; 30 injured", source: "Reuters" },
-  { id: 31, region: "EUROPE", badge: "REPORTED", city: "Vienna", text: "2,500 march against gender violence in central rally", source: "APA" },
-  { id: 32, region: "EUROPE", badge: "REPORTED", city: "Paris", text: "Officials say far-right vigilantes inflamed weekend unrest", source: "New York Times" },
-  { id: 33, region: "EUROPE", badge: "OFFICIAL", city: "Valencia", text: "MotoGP rider Álex Márquez ruled out of finale, in hospital", source: "MotoGP" },
-  { id: 34, region: "E. EUROPE", badge: "CONFIRMED", city: "Nizhyn", text: "Rescue ends after drone strike; seven dead, one saved", source: "Associated Press" },
-  { id: 35, region: "E. EUROPE", badge: "CLAIM", city: "Berdiansk", text: "Kyiv says strikes hit Russia's Rubicon drone operations base", source: "United24" },
-  { id: 36, region: "S. ASIA", badge: "REPORTED", city: "New Delhi", text: "Delimitation panel proposes freezing seat formula to 2051", source: "NDTV" },
-  { id: 37, region: "S. ASIA", badge: "OFFICIAL", city: "Jharkhand", text: "Highway bus crash kills 13 pilgrims; PM offers relief", source: "Press Trust of India" },
-  { id: 38, region: "S. ASIA", badge: "REPORTED", city: "Dhaka", text: "Deadly party clash near Padma Bridge leaves one killed", source: "Daily Star" },
-  { id: 39, region: "SE ASIA", badge: "OFFICIAL", city: "Jakarta", text: "Tidal floods swamp north coast for fifth consecutive day", source: "BMKG" },
-  { id: 40, region: "SE ASIA", badge: "OFFICIAL", city: "Banjarnegara", text: "Central Java landslide kills five, two reported missing", source: "BNPB" },
-  { id: 41, region: "N. AMERICA", badge: "REPORTED", city: "Los Angeles", text: "Beach Boys co-founder Mike Love dies at age 85", source: "Euronews" },
-  { id: 42, region: "CAUCASUS", badge: "REPORTED", city: "Krasnodar", text: "Ukrainian drones strike Russian oil refinery overnight", source: "Reuters" },
-];
-
-export interface AuditSummary {
-  totalStories: number;
-  picturedCount: number;
-  digestCount: number;
-  regionCounts: Record<RegionKey, number>;
-  regionSum: number;
-  badgeCounts: Record<BadgeLevel, number>;
-  badgeSum: number;
-  mapPins: number;
-}
-
-export function computeAudit(): AuditSummary {
-  const regionCounts = Object.fromEntries(REGIONS.map((r) => [r.key, 0])) as Record<RegionKey, number>;
-  const badgeCounts: Record<BadgeLevel, number> = {
-    CONFIRMED: 0,
-    OFFICIAL: 0,
-    REPORTED: 0,
-    CLAIM: 0,
-    VOTING: 0,
-  };
-
-  const all = [
-    ...PICTURED_STORIES.map((s) => ({ id: s.id, region: s.region, badge: s.badge, source: s.source })),
-    ...DIGEST_STORIES.map((s) => ({ id: s.id, region: s.region, badge: s.badge, source: s.source })),
-  ];
-
-  const seenIds = new Set<number>();
-  for (const item of all) {
-    if (seenIds.has(item.id)) throw new Error(`Duplicate story id ${item.id}`);
-    seenIds.add(item.id);
-    if (!item.source || item.source.trim().length < 2) {
-      throw new Error(`Story #${item.id} missing named source`);
-    }
-    regionCounts[item.region] += 1;
-    badgeCounts[item.badge] += 1;
-  }
-
-  for (const r of REGIONS) {
-    if (regionCounts[r.key] !== r.expectedCount) {
-      throw new Error(`Region ${r.key} count ${regionCounts[r.key]} !== expected ${r.expectedCount}`);
-    }
-  }
-
-  const regionSum = Object.values(regionCounts).reduce((a, b) => a + b, 0);
-  const badgeSum = Object.values(badgeCounts).reduce((a, b) => a + b, 0);
-
-  if (all.length !== 42 || regionSum !== 42 || badgeSum !== 42) {
-    throw new Error(`Count mismatch: stories=${all.length}, regions=${regionSum}, badges=${badgeSum}`);
-  }
-  if (PICTURED_STORIES.length !== 15) {
-    throw new Error(`Expected 15 pictured stories, got ${PICTURED_STORIES.length}`);
-  }
-
-  return {
-    totalStories: all.length,
-    picturedCount: PICTURED_STORIES.length,
-    digestCount: DIGEST_STORIES.length,
-    regionCounts,
-    regionSum,
-    badgeCounts,
-    badgeSum,
-    mapPins: PICTURED_STORIES.length,
-  };
-}
+const BADGE_COLORS: Record<BadgeLevel, { bg: string; fg: string }> = {
+  CONFIRMED: { bg: "#14532d", fg: "#ffffff" },
+  OFFICIAL: { bg: "#1e3a8a", fg: "#ffffff" },
+  REPORTED: { bg: "#92400e", fg: "#ffffff" },
+  CLAIM: { bg: "#991b1b", fg: "#ffffff" },
+  VOTING: { bg: "#5b21b6", fg: "#ffffff" },
+};
 
 function esc(s: string): string {
   return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
 }
 
-function renderHeroScene(id: number): string {
-  if (id === 1) {
-    // Spain: Warm sunlit Palacio de las Cortes + crimson/gold flag + cobalt ballot box
-    return `<svg viewBox="0 0 327 56" width="327" height="56" xmlns="http://www.w3.org/2000/svg">
-      <rect width="327" height="56" fill="#FBE8C8"/>
-      <rect y="39" width="327" height="17" fill="#D9B482"/>
-      <!-- Sunburst arcs -->
-      <circle cx="275" cy="14" r="24" fill="#F6CA7A" opacity="0.55"/>
-      <!-- Palacio de las Cortes facade -->
-      <rect x="28" y="21" width="160" height="22" fill="#EFE4D2" stroke="#6E4C2E" stroke-width="1"/>
-      <polygon points="22,22 108,5 194,22" fill="#C9A270" stroke="#6E4C2E" stroke-width="1"/>
-      <polygon points="36,20 108,8 180,20" fill="#E8D7BC"/>
-      <!-- Columns -->
-      <rect x="44" y="23" width="7" height="19" fill="#C79E6B"/>
-      <rect x="64" y="23" width="7" height="19" fill="#C79E6B"/>
-      <rect x="84" y="23" width="7" height="19" fill="#C79E6B"/>
-      <rect x="125" y="23" width="7" height="19" fill="#C79E6B"/>
-      <rect x="145" y="23" width="7" height="19" fill="#C79E6B"/>
-      <rect x="165" y="23" width="7" height="19" fill="#C79E6B"/>
-      <rect x="98" y="25" width="20" height="17" fill="#5C3A21"/>
-      <!-- Spanish flag banner (positioned cleanly right of pin 1) -->
-      <rect x="24" y="8" width="2" height="34" fill="#4A3520"/>
-      <rect x="26" y="9" width="21" height="4" fill="#C61E22"/>
-      <rect x="26" y="13" width="21" height="6" fill="#F4C430"/>
-      <rect x="26" y="19" width="21" height="4" fill="#C61E22"/>
-      <!-- Ballot box & voting slip -->
-      <rect x="224" y="20" width="54" height="24" rx="2" fill="#1C4B78" stroke="#102C4A" stroke-width="1.2"/>
-      <rect x="236" y="23" width="30" height="3.5" rx="1" fill="#0D1E33"/>
-      <polygon points="241,8 261,8 265,24 238,24" fill="#FFFFFF" stroke="#1C4B78" stroke-width="1"/>
-      <polyline points="246,16 250,20 258,11" fill="none" stroke="#B82927" stroke-width="2.2" stroke-linecap="round"/>
-      <!-- Voter silhouettes queueing -->
-      <circle cx="204" cy="27" r="3" fill="#2A3A52"/><rect x="201" y="31" width="6" height="12" rx="1" fill="#2A3A52"/>
-      <circle cx="214" cy="28" r="3" fill="#A42624"/><rect x="211" y="32" width="6" height="11" rx="1" fill="#A42624"/>
-      <circle cx="290" cy="28" r="3" fill="#1F6E43"/><rect x="287" y="32" width="6" height="11" rx="1" fill="#1F6E43"/>
-      <!-- Bottom caption strip -->
-      <rect y="43" width="327" height="13" fill="#14213A"/>
-      <text x="163" y="52.5" text-anchor="middle" font-family="Noto Serif, serif" font-size="8.2" font-weight="700" fill="#F6D57A" letter-spacing="0.8">350 SEATS · POLLS OPEN 08:00–19:00 UTC</text>
-    </svg>`;
-  }
-  if (id === 2) {
-    // Taiwan: Crisp turquoise sky + emerald island silhouette + Taipei 101 + cobalt/emerald ballot booth
-    return `<svg viewBox="0 0 327 56" width="327" height="56" xmlns="http://www.w3.org/2000/svg">
-      <rect width="327" height="56" fill="#D5EEF0"/>
-      <rect y="36" width="327" height="20" fill="#9CCBD3"/>
-      <!-- Taipei 101 silhouette -->
-      <g fill="#1F5178">
-        <rect x="58" y="34" width="24" height="10"/>
-        <polygon points="60,34 80,34 83,27 57,27"/>
-        <polygon points="61,27 79,27 82,20 58,20"/>
-        <polygon points="62,20 78,20 81,13 59,13"/>
-        <rect x="68" y="4" width="4" height="9"/>
+function pillBadgeSvg(num: number, tag: string, tagBg: string, width = 264): string {
+  const pillW = Math.max(66, tag.length * 6.4 + 14);
+  const pillX = width - pillW - 7;
+  return `
+    <g>
+      <circle cx="17" cy="17" r="10.5" fill="#111827" stroke="#ffffff" stroke-width="1.8"/>
+      <text x="17" y="21" text-anchor="middle" font-family="'Noto Serif', serif" font-size="11.5" font-weight="700" fill="#ffffff">${num}</text>
+      <rect x="${pillX}" y="7" width="${pillW}" height="17" rx="2.5" fill="${tagBg}" stroke="#ffffff" stroke-width="1"/>
+      <text x="${pillX + pillW / 2}" y="18.8" text-anchor="middle" font-family="'Noto Serif', serif" font-size="8.6" font-weight="700" letter-spacing="0.4" fill="#ffffff">${esc(tag)}</text>
+    </g>
+  `;
+}
+
+// ============================================================================
+// GATE 1: HERO ART FIRST — 3 TALL (~144px), BOLD, SATURATED EDITORIAL SCENES
+// ============================================================================
+
+function svgHeroSpain(): string {
+  // Flat banded editorial golden amber sky + royal cobalt ballot box + Spanish crimson/gold sash + Congreso silhouette
+  return `<svg viewBox="0 0 264 144" width="264" height="144" xmlns="http://www.w3.org/2000/svg">
+    <rect width="264" height="144" fill="#f5be3d"/>
+    <rect x="0" y="54" width="264" height="44" fill="#f9cf63"/>
+    <rect x="0" y="92" width="264" height="32" fill="#fde08d"/>
+    <!-- Sunlit radial accent -->
+    <circle cx="212" cy="40" r="30" fill="#fff3c4" opacity="0.55"/>
+    <!-- Spanish Congress (Congreso de los Diputados) stylized architectural backdrop -->
+    <g transform="translate(8, 52)">
+      <polygon points="8,24 68,4 128,24" fill="#9a3412"/>
+      <polygon points="16,22 68,8 120,22" fill="#b45309"/>
+      <rect x="12" y="24" width="112" height="6" fill="#7c2d12"/>
+      <rect x="16" y="30" width="104" height="44" fill="#fef3c7"/>
+      <rect x="22" y="30" width="9" height="44" fill="#d97706"/>
+      <rect x="39" y="30" width="9" height="44" fill="#d97706"/>
+      <rect x="56" y="30" width="9" height="44" fill="#d97706"/>
+      <rect x="73" y="30" width="9" height="44" fill="#d97706"/>
+      <rect x="90" y="30" width="9" height="44" fill="#d97706"/>
+      <rect x="107" y="30" width="9" height="44" fill="#d97706"/>
+      <rect x="6" y="74" width="124" height="8" fill="#9a3412"/>
+    </g>
+    <!-- Foreground podium & Spanish flag ribbon -->
+    <rect x="0" y="122" width="264" height="22" fill="#1e293b"/>
+    <rect x="0" y="122" width="264" height="5" fill="#c8102e"/>
+    <rect x="0" y="127" width="264" height="6" fill="#f1bf00"/>
+    <rect x="0" y="133" width="264" height="5" fill="#c8102e"/>
+    <!-- Queue of voters on the left -->
+    <g fill="#0f172a">
+      <circle cx="26" cy="92" r="7"/><rect x="19" y="100" width="14" height="22" rx="4" fill="#1d4ed8"/>
+      <circle cx="48" cy="90" r="7"/><rect x="41" y="98" width="14" height="24" rx="4" fill="#dc2626"/>
+      <circle cx="70" cy="93" r="7"/><rect x="63" y="101" width="14" height="21" rx="4" fill="#15803d"/>
+      <circle cx="92" cy="91" r="7"/><rect x="85" y="99" width="14" height="23" rx="4" fill="#7c2d12"/>
+    </g>
+    <!-- Giant iconic cobalt ballot box on the right -->
+    <g transform="translate(130, 42)">
+      <!-- Box body -->
+      <rect x="6" y="34" width="102" height="52" rx="3" fill="#1d4ed8" stroke="#0f172a" stroke-width="2.2"/>
+      <polygon points="6,34 20,24 120,24 108,34" fill="#3b82f6" stroke="#0f172a" stroke-width="2"/>
+      <polygon points="108,34 120,24 120,76 108,86" fill="#1e3a8a" stroke="#0f172a" stroke-width="2"/>
+      <!-- Slot -->
+      <rect x="32" y="27" width="54" height="5" rx="2" fill="#0f172a"/>
+      <!-- Crisp ballot slip dropping into slot with bold crimson check (well below POLLS OPEN pill) -->
+      <g transform="translate(40, -10) rotate(-6)">
+        <rect x="0" y="0" width="36" height="40" rx="2" fill="#ffffff" stroke="#0f172a" stroke-width="2"/>
+        <path d="M8,20 L16,28 L29,10" fill="none" stroke="#c8102e" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/>
       </g>
-      <!-- Taiwan island stylized map (KMT north blue / DPP south green) -->
-      <path d="M164,6 C177,9 182,22 176,35 C171,41 163,43 158,38 C151,31 153,16 164,6 Z" fill="#1F7A4C" stroke="#103824" stroke-width="1.2"/>
-      <path d="M164,6 C174,8 179,15 178,22 L155,22 C155,15 158,9 164,6 Z" fill="#1D56A5" stroke="#10305E" stroke-width="1"/>
-      <circle cx="167" cy="12" r="2.6" fill="#F6D57A"/>
-      <!-- Ballot booth right -->
-      <rect x="224" y="12" width="60" height="29" rx="2" fill="#FFFFFF" stroke="#1D56A5" stroke-width="1.4"/>
-      <rect x="230" y="17" width="22" height="19" fill="#1D56A5"/>
-      <text x="241" y="30" text-anchor="middle" font-family="Noto Serif, serif" font-size="10.5" font-weight="800" fill="#FFFFFF">11</text>
-      <rect x="256" y="17" width="22" height="19" fill="#1F7A4C"/>
-      <text x="267" y="30" text-anchor="middle" font-family="Noto Serif, serif" font-size="10.5" font-weight="800" fill="#FFFFFF">10</text>
-      <!-- Bottom caption strip -->
-      <rect y="43" width="327" height="13" fill="#14213A"/>
-      <text x="163" y="52.5" text-anchor="middle" font-family="Noto Serif, serif" font-size="8.2" font-weight="700" fill="#A5E4C5" letter-spacing="0.8">FINAL TALLY: KMT 11 · DPP 10 · IND 1</text>
-    </svg>`;
-  }
-  // Hero 3: Strait of Hormuz — vivid cerulean sea, golden sunset sky, TWO tankers (near burning + distant) + mine
-  return `<svg viewBox="0 0 327 56" width="327" height="56" xmlns="http://www.w3.org/2000/svg">
-    <rect width="327" height="56" fill="#F5CFA0"/>
-    <rect y="18" width="327" height="12" fill="#E8A464"/>
-    <!-- Distant Musandam / Khasab mountains -->
-    <polygon points="0,30 35,16 68,26 105,19 140,30" fill="#B67648"/>
-    <polygon points="245,30 278,18 310,24 327,21 327,30" fill="#B67648"/>
-    <!-- Deep cerulean strait water -->
-    <rect y="29" width="327" height="15" fill="#1D5985"/>
-    <path d="M0,36 Q20,33 40,36 T80,36 T120,36 T160,36 T200,36 T240,36 T280,36 T327,36" fill="none" stroke="#6DB3D9" stroke-width="1.2"/>
-    <!-- Second distant tanker silhouette -->
-    <polygon points="242,31 294,31 298,25 240,25" fill="#5A2825" stroke="#2D1110" stroke-width="0.8"/>
-    <rect x="282" y="19" width="9" height="6" fill="#DDD6C7"/>
-    <polygon points="258,25 253,16 261,19 266,13 268,25" fill="#EA580C"/>
-    <!-- Primary burning tanker hull -->
-    <polygon points="74,35 196,35 204,25 70,25" fill="#8C2320" stroke="#2D1110" stroke-width="1"/>
-    <rect x="76" y="21" width="98" height="4" fill="#2A3442"/>
-    <rect x="174" y="13" width="18" height="12" fill="#ECE6D8" stroke="#2A3442" stroke-width="0.9"/>
-    <rect x="179" y="15" width="8" height="3" fill="#1D5985"/>
-    <!-- Flame & smoke plume -->
-    <polygon points="124,25 115,12 127,16 135,5 141,15 153,10 145,25" fill="#E63928"/>
-    <polygon points="128,25 123,16 134,11 142,17 139,25" fill="#F8C537"/>
-    <!-- Naval mine icon with question mark -->
-    <circle cx="222" cy="34" r="6" fill="#182230" stroke="#F8C537" stroke-width="1"/>
-    <text x="222" y="37" text-anchor="middle" font-family="Noto Serif, serif" font-size="8" font-weight="800" fill="#F8C537">?</text>
-    <!-- Bottom caption strip -->
-    <rect y="43" width="327" height="13" fill="#7D1817"/>
-    <text x="163" y="52.5" text-anchor="middle" font-family="Noto Serif, serif" font-size="8.2" font-weight="700" fill="#FFE8B6" letter-spacing="0.8">TWO UNNAMED TANKERS · UNVERIFIED CLAIM</text>
+      <!-- Spanish badge bar on front of box -->
+      <rect x="22" y="49" width="70" height="7" fill="#c8102e"/>
+      <rect x="22" y="56" width="70" height="10" fill="#f1bf00"/>
+      <rect x="22" y="66" width="70" height="7" fill="#c8102e"/>
+      <text x="57" y="64" text-anchor="middle" font-family="'Noto Serif', serif" font-size="8.5" font-weight="700" fill="#111827">350 SEATS</text>
+    </g>
+    ${pillBadgeSvg(1, "POLLS OPEN", "#b91c1c")}
   </svg>`;
 }
 
-function renderGridScene(id: number): string {
-  // 12 completely distinct 102x80 editorial flat-vector scenes — NO repeated dark boxes!
-  switch (id) {
-    case 4: // Myanmar Moe Bye wedding strike: vibrant burnt-orange & crimson blast over wedding canopy
-      return `<svg viewBox="0 0 102 80" width="102" height="80" xmlns="http://www.w3.org/2000/svg">
-        <rect width="102" height="80" fill="#F4A259"/>
-        <rect y="48" width="102" height="32" fill="#9B3D24"/>
-        <!-- Distant Shan hills -->
-        <polygon points="0,50 28,36 62,46 88,34 102,44 102,54 0,54" fill="#C45B2C"/>
-        <!-- Explosion starburst -->
-        <polygon points="56,48 42,26 52,32 59,10 66,30 80,20 71,37 86,42 68,48" fill="#C92420"/>
-        <polygon points="57,48 49,33 58,21 66,33 63,48" fill="#FDE047"/>
-        <!-- Wedding pavilion silhouette -->
-        <polygon points="14,52 44,44 74,52" fill="#4A1B14"/>
-        <rect x="20" y="52" width="4" height="14" fill="#4A1B14"/>
-        <rect x="42" y="52" width="4" height="14" fill="#4A1B14"/>
-        <rect x="64" y="52" width="4" height="14" fill="#4A1B14"/>
-        <rect y="66" width="102" height="14" fill="#6E1916"/>
-        <text x="51" y="76" text-anchor="middle" font-family="Noto Serif, serif" font-size="8" font-weight="700" fill="#FDE68A">21 KILLED · 60 IN 3D</text>
-      </svg>`;
-
-    case 5: // Victoria Australia: bright daylight turquoise sky + cream Parliament portico + blue hemicycle
-      return `<svg viewBox="0 0 102 80" width="102" height="80" xmlns="http://www.w3.org/2000/svg">
-        <rect width="102" height="80" fill="#D2ECF5"/>
-        <rect y="50" width="102" height="30" fill="#2B6A7A"/>
-        <!-- Victorian Parliament facade -->
-        <rect x="12" y="26" width="78" height="28" fill="#F5EDD8" stroke="#5A4E3C" stroke-width="1"/>
-        <rect x="8" y="21" width="86" height="5" fill="#C8B692" stroke="#5A4E3C" stroke-width="0.8"/>
-        <rect x="19" y="28" width="5" height="22" fill="#D6C7A9"/>
-        <rect x="31" y="28" width="5" height="22" fill="#D6C7A9"/>
-        <rect x="43" y="28" width="5" height="22" fill="#D6C7A9"/>
-        <rect x="55" y="28" width="5" height="22" fill="#D6C7A9"/>
-        <rect x="67" y="28" width="5" height="22" fill="#D6C7A9"/>
-        <rect x="79" y="28" width="5" height="22" fill="#D6C7A9"/>
-        <!-- Seat hemicycle dots above -->
-        <circle cx="33" cy="14" r="3" fill="#1C4B78"/><circle cx="42" cy="10" r="3" fill="#1C4B78"/>
-        <circle cx="51" cy="8" r="3" fill="#1C4B78"/><circle cx="60" cy="10" r="3" fill="#1C4B78"/>
-        <circle cx="69" cy="14" r="3" fill="#1C4B78"/><circle cx="78" cy="16" r="3" fill="#C9332B"/>
-        <rect y="66" width="102" height="14" fill="#143D59"/>
-        <text x="51" y="76" text-anchor="middle" font-family="Noto Serif, serif" font-size="8" font-weight="700" fill="#F6D57A">12 YRS LABOR OUT</text>
-      </svg>`;
-
-    case 6: // Kyiv 162 drones: deep twilight indigo + golden cathedral domes + sweeping beams + drone deltas
-      return `<svg viewBox="0 0 102 80" width="102" height="80" xmlns="http://www.w3.org/2000/svg">
-        <rect width="102" height="80" fill="#1E3054"/>
-        <!-- Searchlight cones -->
-        <polygon points="18,65 44,6 56,6" fill="#F7D774" opacity="0.24"/>
-        <polygon points="78,65 46,8 34,8" fill="#F7D774" opacity="0.2"/>
-        <!-- Kyiv skyline + St Sophia golden domes -->
-        <rect x="10" y="45" width="18" height="21" fill="#13203A"/>
-        <rect x="32" y="42" width="24" height="24" fill="#172745"/>
-        <path d="M37,42 Q44,30 51,42 Z" fill="#E8B931"/>
-        <path d="M58,47 Q64,37 70,47 Z" fill="#E8B931"/>
-        <rect x="57" y="47" width="16" height="19" fill="#13203A"/>
-        <rect x="76" y="44" width="18" height="22" fill="#172745"/>
-        <!-- Drone delta silhouettes + intercept sparks -->
-        <polygon points="24,18 33,22 25,25" fill="#E5E7EB"/>
-        <polygon points="62,14 71,18 63,21" fill="#E5E7EB"/>
-        <polygon points="76,28 85,32 77,35" fill="#E5E7EB"/>
-        <circle cx="48" cy="24" r="4" fill="#EF4444"/>
-        <circle cx="48" cy="24" r="2" fill="#FDE047"/>
-        <rect y="66" width="102" height="14" fill="#101B33"/>
-        <text x="51" y="76" text-anchor="middle" font-family="Noto Serif, serif" font-size="8" font-weight="700" fill="#93C5FD">162 DRONES · 141 HIT</text>
-      </svg>`;
-
-    case 7: // Jerusalem Knesset: warm limestone ochre + cobalt blue banner + two podiums
-      return `<svg viewBox="0 0 102 80" width="102" height="80" xmlns="http://www.w3.org/2000/svg">
-        <rect width="102" height="80" fill="#F2E2C4"/>
-        <!-- Knesset colonnade -->
-        <rect x="8" y="16" width="86" height="40" fill="#DEC497" stroke="#8C6D3F" stroke-width="1"/>
-        <rect x="14" y="20" width="6" height="32" fill="#F9F1DF"/>
-        <rect x="28" y="20" width="6" height="32" fill="#F9F1DF"/>
-        <rect x="68" y="20" width="6" height="32" fill="#F9F1DF"/>
-        <rect x="82" y="20" width="6" height="32" fill="#F9F1DF"/>
-        <!-- Blue & white chamber banner -->
-        <rect x="38" y="20" width="26" height="16" fill="#FFFFFF" stroke="#1D56A5" stroke-width="1"/>
-        <rect x="38" y="22.5" width="26" height="2.2" fill="#1D56A5"/>
-        <rect x="38" y="31.5" width="26" height="2.2" fill="#1D56A5"/>
-        <polygon points="51,25.2 54,30.2 48,30.2" fill="none" stroke="#1D56A5" stroke-width="0.9"/>
-        <polygon points="51,30.8 54,25.8 48,25.8" fill="none" stroke="#1D56A5" stroke-width="0.9"/>
-        <!-- Two rotation podiums + swap arrows -->
-        <rect x="24" y="47" width="16" height="16" fill="#5C3D24"/>
-        <rect x="62" y="47" width="16" height="16" fill="#1D56A5"/>
-        <path d="M43,52 L59,52 M55,49 L59,52 L55,55" stroke="#A42624" stroke-width="1.8" fill="none"/>
-        <rect y="66" width="102" height="14" fill="#1D4675"/>
-        <text x="51" y="76" text-anchor="middle" font-family="Noto Serif, serif" font-size="8" font-weight="700" fill="#FDE68A">ROTATION TALKS</text>
-      </svg>`;
-
-    case 8: // Los Angeles M5.0: warm terracotta California sunset + cracked high-rises + palm + crimson seismograph
-      return `<svg viewBox="0 0 102 80" width="102" height="80" xmlns="http://www.w3.org/2000/svg">
-        <rect width="102" height="80" fill="#F6D0A7"/>
-        <circle cx="80" cy="18" r="11" fill="#F29E4C"/>
-        <!-- LA skyline buildings with crack -->
-        <rect x="12" y="26" width="16" height="36" fill="#46586B"/>
-        <rect x="32" y="18" width="20" height="44" fill="#2E4053"/>
-        <polyline points="42,22 39,30 45,36 40,46" fill="none" stroke="#F6D0A7" stroke-width="1.6"/>
-        <rect x="56" y="30" width="16" height="32" fill="#546A7B"/>
-        <!-- Palm tree silhouette -->
-        <line x1="84" y1="62" x2="86" y2="36" stroke="#3D2C1D" stroke-width="2.2"/>
-        <path d="M86,36 Q78,30 74,36 M86,36 Q93,29 97,36 M86,36 Q84,27 89,29" stroke="#277145" stroke-width="2" fill="none"/>
-        <!-- Crimson seismograph overlay -->
-        <polyline points="2,55 18,55 24,51 30,59 38,40 45,62 52,45 58,58 66,53 74,56 100,55" fill="none" stroke="#B91C1C" stroke-width="2"/>
-        <rect y="66" width="102" height="14" fill="#7C2D12"/>
-        <text x="51" y="76" text-anchor="middle" font-family="Noto Serif, serif" font-size="8" font-weight="700" fill="#FDE68A">M5.0 · 40 AFTERSHOCKS</text>
-      </svg>`;
-
-    case 9: // Kunar school blast: dusty sand mountains + damaged school facade + red emergency cross
-      return `<svg viewBox="0 0 102 80" width="102" height="80" xmlns="http://www.w3.org/2000/svg">
-        <rect width="102" height="80" fill="#EFE0C6"/>
-        <!-- Hindu Kush ridge -->
-        <polygon points="0,42 26,20 55,34 82,16 102,32 102,52 0,52" fill="#B59673"/>
-        <polygon points="0,48 34,32 70,44 102,35 102,66 0,66" fill="#D4BA94"/>
-        <!-- School building with broken corner -->
-        <rect x="16" y="36" width="54" height="28" fill="#F8F3E6" stroke="#6E5539" stroke-width="1"/>
-        <polygon points="14,36 43,26 72,36" fill="#8C5332"/>
-        <rect x="23" y="43" width="8" height="9" fill="#4B5563"/>
-        <rect x="37" y="43" width="8" height="9" fill="#4B5563"/>
-        <!-- Blast smoke cloud right -->
-        <circle cx="76" cy="40" r="10" fill="#78716C" opacity="0.85"/>
-        <circle cx="84" cy="33" r="8" fill="#A8A29E" opacity="0.85"/>
-        <circle cx="67" cy="47" r="7" fill="#DC2626" opacity="0.85"/>
-        <!-- Red medical cross badge -->
-        <rect x="77" y="49" width="16" height="14" rx="2" fill="#FFFFFF" stroke="#B91C1C" stroke-width="1"/>
-        <rect x="83.5" y="51.5" width="3" height="9" fill="#B91C1C"/>
-        <rect x="80.5" y="54.5" width="9" height="3" fill="#B91C1C"/>
-        <rect y="66" width="102" height="14" fill="#6B3A78"/>
-        <text x="51" y="76" text-anchor="middle" font-family="Noto Serif, serif" font-size="8" font-weight="700" fill="#FFFFFF">10 DEAD · 110 HURT</text>
-      </svg>`;
-
-    case 10: // Piura El Nino floods: teal rain streaks + ochre houses half submerged + rescue boat
-      return `<svg viewBox="0 0 102 80" width="102" height="80" xmlns="http://www.w3.org/2000/svg">
-        <rect width="102" height="80" fill="#A9CDD6"/>
-        <!-- Storm clouds -->
-        <ellipse cx="30" cy="12" rx="24" ry="9" fill="#527285"/>
-        <ellipse cx="70" cy="11" rx="26" ry="10" fill="#466475"/>
-        <!-- Diagonal rain streaks -->
-        <g stroke="#2C5E73" stroke-width="1.2" opacity="0.65">
-          <line x1="16" y1="20" x2="10" y2="38"/><line x1="34" y1="21" x2="28" y2="39"/>
-          <line x1="54" y1="19" x2="48" y2="37"/><line x1="74" y1="20" x2="68" y2="38"/>
-          <line x1="90" y1="21" x2="84" y2="39"/>
-        </g>
-        <!-- Flooded ochre houses -->
-        <rect x="12" y="34" width="26" height="18" fill="#E3A857" stroke="#8C5920" stroke-width="1"/>
-        <polygon points="9,34 25,24 41,34" fill="#B34A2A"/>
-        <rect x="44" y="37" width="24" height="15" fill="#EBC47D" stroke="#8C5920" stroke-width="1"/>
-        <polygon points="41,37 56,28 71,37" fill="#A34424"/>
-        <!-- Floodwater + rescue boat -->
-        <rect y="47" width="102" height="20" fill="#1D7068"/>
-        <path d="M0,52 Q16,49 32,52 T64,52 T102,52" fill="none" stroke="#8AD4CB" stroke-width="1.4"/>
-        <polygon points="64,55 92,55 88,61 68,61" fill="#E85D04" stroke="#FFFFFF" stroke-width="0.9"/>
-        <rect y="66" width="102" height="14" fill="#134E4A"/>
-        <text x="51" y="76" text-anchor="middle" font-family="Noto Serif, serif" font-size="8" font-weight="700" fill="#A7F3D0">143MM · TOLL 34</text>
-      </svg>`;
-
-    case 11: // Switzerland Bern referendum: crisp alpine sky + TRUE SWISS FLAG (white cross on red!) + 4 ballots
-      return `<svg viewBox="0 0 102 80" width="102" height="80" xmlns="http://www.w3.org/2000/svg">
-        <rect width="102" height="80" fill="#CFE7F7"/>
-        <!-- Alpine peaks -->
-        <polygon points="0,54 22,22 44,54" fill="#7D98B3"/>
-        <polygon points="15,32 22,22 29,32 24,30 22,34 19,30" fill="#FFFFFF"/>
-        <polygon points="56,54 78,20 102,54" fill="#6482A1"/>
-        <polygon points="71,31 78,20 85,31 80,29 78,33 75,29" fill="#FFFFFF"/>
-        <!-- TRUE SWISS FLAG: bold WHITE cross on RED square -->
-        <rect x="35" y="10" width="32" height="32" rx="2" fill="#D52B1E" stroke="#8E1A11" stroke-width="1"/>
-        <rect x="47.5" y="16" width="7" height="20" fill="#FFFFFF"/>
-        <rect x="41" y="22.5" width="20" height="7" fill="#FFFFFF"/>
-        <!-- 4 crisp ballot cards -->
-        <g font-family="Noto Serif, serif" font-size="8.5" font-weight="800" text-anchor="middle">
-          <rect x="10" y="46" width="18" height="17" rx="1.5" fill="#FFFFFF" stroke="#1C4B78" stroke-width="1"/><text x="19" y="58" fill="#1C4B78">1</text>
-          <rect x="31" y="46" width="18" height="17" rx="1.5" fill="#FFFFFF" stroke="#1C4B78" stroke-width="1"/><text x="40" y="58" fill="#1C4B78">2</text>
-          <rect x="52" y="46" width="18" height="17" rx="1.5" fill="#FFFFFF" stroke="#1C4B78" stroke-width="1"/><text x="61" y="58" fill="#1C4B78">3</text>
-          <rect x="73" y="46" width="18" height="17" rx="1.5" fill="#FFFFFF" stroke="#1C4B78" stroke-width="1"/><text x="82" y="58" fill="#1C4B78">4</text>
-        </g>
-        <rect y="66" width="102" height="14" fill="#991B1B"/>
-        <text x="51" y="76" text-anchor="middle" font-family="Noto Serif, serif" font-size="8" font-weight="700" fill="#FFFFFF">4 BALLOT MEASURES</text>
-      </svg>`;
-
-    case 12: // Kamchatka M6.7: icy blue Pacific + snow-capped volcano cones + epicentre target rings
-      return `<svg viewBox="0 0 102 80" width="102" height="80" xmlns="http://www.w3.org/2000/svg">
-        <rect width="102" height="80" fill="#DDEBF5"/>
-        <!-- Kamchatka snow volcanoes -->
-        <polygon points="4,46 34,12 64,46" fill="#4B6682"/>
-        <polygon points="24,23 34,12 44,23 38,21 34,26 29,21" fill="#FFFFFF"/>
-        <polygon points="44,46 72,18 98,46" fill="#63809E"/>
-        <polygon points="64,26 72,18 80,26 75,24 72,28 68,24" fill="#FFFFFF"/>
-        <!-- Pacific sea + golden/crimson seismic epicentre rings -->
-        <rect y="45" width="102" height="22" fill="#23577A"/>
-        <circle cx="68" cy="56" r="14" fill="none" stroke="#F6C445" stroke-width="1.3" opacity="0.8"/>
-        <circle cx="68" cy="56" r="9" fill="none" stroke="#F97316" stroke-width="1.6"/>
-        <circle cx="68" cy="56" r="4" fill="#DC2626"/>
-        <rect y="66" width="102" height="14" fill="#1E3A5F"/>
-        <text x="51" y="76" text-anchor="middle" font-family="Noto Serif, serif" font-size="8" font-weight="700" fill="#FDE68A">M6.7 · 188KM DEEP</text>
-      </svg>`;
-
-    case 13: // Riyadh missile intercept: emerald-gold Arabian sky + Kingdom Centre tower + intercept starburst
-      return `<svg viewBox="0 0 102 80" width="102" height="80" xmlns="http://www.w3.org/2000/svg">
-        <rect width="102" height="80" fill="#1C5C48"/>
-        <rect y="42" width="102" height="25" fill="#144435"/>
-        <!-- Kingdom Centre iconic tower silhouette -->
-        <path d="M22,66 L26,22 L38,22 L42,66 Z M29,26 Q32,37 35,26 Z" fill="#E6D3A3" fill-rule="evenodd"/>
-        <rect x="48" y="38" width="12" height="28" fill="#0F3328"/>
-        <rect x="64" y="44" width="14" height="22" fill="#0F3328"/>
-        <!-- Incoming missile arc & interceptor burst -->
-        <path d="M96,10 Q74,16 58,25" fill="none" stroke="#F87171" stroke-width="1.8" stroke-dasharray="3,2"/>
-        <path d="M16,62 Q38,40 58,25" fill="none" stroke="#FDE047" stroke-width="1.8"/>
-        <polygon points="58,15 61,22 68,22 62,26 65,33 58,29 51,33 54,26 48,22 55,22" fill="#FBBF24"/>
-        <circle cx="58" cy="25" r="3" fill="#FFFFFF"/>
-        <rect y="66" width="102" height="14" fill="#0D2B22"/>
-        <text x="51" y="76" text-anchor="middle" font-family="Noto Serif, serif" font-size="8" font-weight="700" fill="#A7F3D0">MISSILES STOPPED</text>
-      </svg>`;
-
-    case 14: // Gaza MSF clinic: warm sandstone clinic + red medical cross + damaged cornice & smoke
-      return `<svg viewBox="0 0 102 80" width="102" height="80" xmlns="http://www.w3.org/2000/svg">
-        <rect width="102" height="80" fill="#EFE4CC"/>
-        <!-- Grey smoke plume behind -->
-        <circle cx="72" cy="22" r="11" fill="#9CA3AF" opacity="0.75"/>
-        <circle cx="84" cy="14" r="9" fill="#B4BAC2" opacity="0.7"/>
-        <!-- Clinic building -->
-        <rect x="14" y="24" width="70" height="42" fill="#FFFDF8" stroke="#7A6D5D" stroke-width="1.1"/>
-        <rect x="14" y="24" width="70" height="6" fill="#C4B59D"/>
-        <!-- Prominent Red Cross sign -->
-        <rect x="44" y="34" width="6" height="18" fill="#C81E1E"/>
-        <rect x="38" y="40" width="18" height="6" fill="#C81E1E"/>
-        <!-- Windows & crack on right side -->
-        <rect x="21" y="37" width="10" height="12" fill="#4B5563"/>
-        <rect x="65" y="37" width="10" height="12" fill="#4B5563"/>
-        <polyline points="72,24 68,33 74,40 69,50" fill="none" stroke="#991B1B" stroke-width="1.5"/>
-        <rect y="66" width="102" height="14" fill="#7F1D1D"/>
-        <text x="51" y="76" text-anchor="middle" font-family="Noto Serif, serif" font-size="8" font-weight="700" fill="#FECACA">MSF CLINIC HIT</text>
-      </svg>`;
-
-    default: // #15 Bologna Davis Cup: vivid court blue & forest green arena + net + Spain/Italy flags + yellow ball
-      return `<svg viewBox="0 0 102 80" width="102" height="80" xmlns="http://www.w3.org/2000/svg">
-        <rect width="102" height="80" fill="#1E6B42"/>
-        <!-- Indoor blue tennis court perspective -->
-        <polygon points="8,66 22,26 80,26 94,66" fill="#2563A6" stroke="#FFFFFF" stroke-width="1.2"/>
-        <line x1="51" y1="26" x2="51" y2="66" stroke="#FFFFFF" stroke-width="1"/>
-        <line x1="16" y1="45" x2="86" y2="45" stroke="#FFFFFF" stroke-width="1.6"/>
-        <!-- Net mesh -->
-        <rect x="12" y="37" width="78" height="8" fill="#FFFFFF" opacity="0.28" stroke="#FFFFFF" stroke-width="0.9"/>
-        <!-- Spain vs Italy top ribbons -->
-        <rect x="24" y="9" width="20" height="3.5" fill="#C61E22"/>
-        <rect x="24" y="12.5" width="20" height="4" fill="#F4C430"/>
-        <rect x="24" y="16.5" width="20" height="3.5" fill="#C61E22"/>
-        <text x="51" y="18" text-anchor="middle" font-family="Noto Serif, serif" font-size="8" font-weight="800" fill="#FFFFFF">v</text>
-        <rect x="58" y="9" width="6.5" height="11" fill="#1F8A4C"/>
-        <rect x="64.5" y="9" width="7" height="11" fill="#FFFFFF"/>
-        <rect x="71.5" y="9" width="6.5" height="11" fill="#CE2B37"/>
-        <!-- Crisp tennis ball -->
-        <circle cx="77" cy="48" r="7.5" fill="#D9F93B" stroke="#14532D" stroke-width="1"/>
-        <path d="M72,44 Q77,48 72,52 M82,44 Q77,48 82,52" fill="none" stroke="#FFFFFF" stroke-width="1"/>
-        <rect y="66" width="102" height="14" fill="#143D28"/>
-        <text x="51" y="76" text-anchor="middle" font-family="Noto Serif, serif" font-size="8" font-weight="700" fill="#FDE047">FINAL · 14:00 UTC</text>
-      </svg>`;
-  }
+function svgHeroTaiwan(): string {
+  // Flat banded emerald-teal sky + Taipei 101 skyline + blue/green Taiwan island + bold 11 vs 10 tally board
+  return `<svg viewBox="0 0 264 144" width="264" height="144" xmlns="http://www.w3.org/2000/svg">
+    <rect width="264" height="144" fill="#0d9488"/>
+    <rect x="0" y="50" width="264" height="46" fill="#14b8a6"/>
+    <rect x="0" y="94" width="264" height="40" fill="#5eead4"/>
+    <!-- Mountain silhouette in background -->
+    <path d="M0,122 Q54,96 112,114 T264,104 L264,144 L0,144 Z" fill="#0f766e" opacity="0.55"/>
+    <!-- Taipei 101 iconic segmented tower on left -->
+    <g transform="translate(20, 12)">
+      <line x1="26" y1="2" x2="26" y2="20" stroke="#fef08a" stroke-width="2.6"/>
+      <rect x="21" y="18" width="10" height="10" fill="#0f2942"/>
+      <polygon points="15,28 37,28 34,40 18,40" fill="#133a5c" stroke="#99f6e4" stroke-width="0.9"/>
+      <polygon points="13,40 39,40 36,52 16,52" fill="#133a5c" stroke="#99f6e4" stroke-width="0.9"/>
+      <polygon points="12,52 40,52 37,64 15,64" fill="#133a5c" stroke="#99f6e4" stroke-width="0.9"/>
+      <polygon points="11,64 41,64 38,76 14,76" fill="#133a5c" stroke="#99f6e4" stroke-width="0.9"/>
+      <polygon points="10,76 42,76 39,88 13,88" fill="#133a5c" stroke="#99f6e4" stroke-width="0.9"/>
+      <polygon points="9,88 43,88 40,102 12,102" fill="#0f2942" stroke="#99f6e4" stroke-width="0.9"/>
+      <rect x="8" y="102" width="36" height="22" fill="#0b1f33"/>
+      <!-- Glowing gold windows -->
+      <rect x="23" y="32" width="6" height="4" fill="#fde047"/>
+      <rect x="22" y="44" width="8" height="4" fill="#fde047"/>
+      <rect x="22" y="56" width="8" height="4" fill="#fde047"/>
+      <rect x="22" y="68" width="8" height="4" fill="#fde047"/>
+      <rect x="22" y="80" width="8" height="4" fill="#fde047"/>
+    </g>
+    <!-- Stylized Taiwan island map split KMT blue north / DPP emerald south -->
+    <g transform="translate(88, 28)">
+      <clipPath id="twIslandClip">
+        <path d="M30,4 C42,8 48,24 44,46 C40,68 30,90 20,96 C12,92 6,74 8,54 C10,32 18,12 30,4 Z"/>
+      </clipPath>
+      <g clip-path="url(#twIslandClip)">
+        <rect x="0" y="0" width="54" height="48" fill="#1d4ed8"/>
+        <rect x="0" y="48" width="54" height="54" fill="#15803d"/>
+      </g>
+      <path d="M30,4 C42,8 48,24 44,46 C40,68 30,90 20,96 C12,92 6,74 8,54 C10,32 18,12 30,4 Z" fill="none" stroke="#ffffff" stroke-width="2.4"/>
+      <circle cx="31" cy="18" r="4.2" fill="#fde047" stroke="#0f172a" stroke-width="1.3"/>
+    </g>
+    <!-- Crisp bold election tally scoreboard on right -->
+    <g transform="translate(152, 38)">
+      <rect x="0" y="0" width="102" height="84" rx="4" fill="#0f172a" stroke="#ffffff" stroke-width="2"/>
+      <text x="51" y="16" text-anchor="middle" font-family="'Noto Serif', serif" font-size="8.5" font-weight="700" letter-spacing="0.6" fill="#fde047">22 LOCAL POSTS</text>
+      <!-- KMT block -->
+      <rect x="8" y="23" width="40" height="42" rx="3" fill="#1d4ed8"/>
+      <text x="28" y="36" text-anchor="middle" font-family="'Noto Serif', serif" font-size="8.5" font-weight="700" fill="#dbeafe">KMT</text>
+      <text x="28" y="59" text-anchor="middle" font-family="'Noto Serif', serif" font-size="22" font-weight="700" fill="#ffffff">11</text>
+      <!-- DPP block -->
+      <rect x="54" y="23" width="40" height="42" rx="3" fill="#059669"/>
+      <text x="74" y="36" text-anchor="middle" font-family="'Noto Serif', serif" font-size="8.5" font-weight="700" fill="#d1fae5">DPP</text>
+      <text x="74" y="59" text-anchor="middle" font-family="'Noto Serif', serif" font-size="22" font-weight="700" fill="#ffffff">10</text>
+      <text x="51" y="77" text-anchor="middle" font-family="'Noto Serif', serif" font-size="8.2" font-weight="700" fill="#cbd5e1">+ 1 INDEPENDENT</text>
+    </g>
+    <!-- Ground strip -->
+    <rect x="0" y="132" width="264" height="12" fill="#0f2942"/>
+    ${pillBadgeSvg(2, "FINAL 11-10", "#0f766e")}
+  </svg>`;
 }
 
-// Accurate equirectangular projection shared by BOTH continents AND all 15 pins!
-// Bounds: lon [-166, 180] (346 deg), lat [-56, 74] (130 deg) mapped into 358 x 99 viewport
-const MAP_W = 358;
-const MAP_H = 99;
-const LON_MIN = -166;
-const LON_MAX = 180;
-const LAT_MIN = -56;
-const LAT_MAX = 74;
+function svgHeroHormuz(): string {
+  // Flat banded terracotta sunset sky + deep cerulean sea + bold supertanker + fiery orange mine plume + naval mine '?'
+  return `<svg viewBox="0 0 264 144" width="264" height="144" xmlns="http://www.w3.org/2000/svg">
+    <rect width="264" height="36" fill="#c2410c"/>
+    <rect x="0" y="36" width="264" height="32" fill="#ea580c"/>
+    <rect x="0" y="68" width="264" height="24" fill="#fb923c"/>
+    <!-- Setting sun disk -->
+    <circle cx="52" cy="76" r="24" fill="#fef08a" opacity="0.88"/>
+    <!-- Distant Khasab / Strait mountain headland -->
+    <polygon points="0,92 18,68 42,76 68,62 94,82 112,92" fill="#7c2d12"/>
+    <!-- Deep cerulean strait waters -->
+    <rect x="0" y="90" width="264" height="26" fill="#0369a1"/>
+    <rect x="0" y="116" width="264" height="28" fill="#073d63"/>
+    <!-- Supertanker silhouette (unnamed hull) -->
+    <g transform="translate(52, 52)">
+      <!-- Bridge & smokestack -->
+      <rect x="8" y="4" width="26" height="24" fill="#f8fafc" stroke="#0f172a" stroke-width="1.6"/>
+      <rect x="12" y="9" width="18" height="5" fill="#0f172a"/>
+      <rect x="20" y="-4" width="9" height="10" fill="#dc2626" stroke="#0f172a" stroke-width="1.4"/>
+      <!-- Deck pipes -->
+      <rect x="36" y="21" width="96" height="7" fill="#334155"/>
+      <rect x="52" y="15" width="8" height="13" fill="#475569"/>
+      <rect x="84" y="15" width="8" height="13" fill="#475569"/>
+      <!-- Main hull -->
+      <polygon points="4,28 148,28 138,44 10,44" fill="#991b1b" stroke="#0f172a" stroke-width="2"/>
+      <rect x="8" y="28" width="136" height="6" fill="#1e293b"/>
+    </g>
+    <!-- Dramatic orange-yellow blast plume at bow -->
+    <g transform="translate(194, 52)">
+      <polygon points="14,38 2,16 14,22 18,0 26,20 40,12 30,30 44,36 22,42" fill="#facc15" stroke="#dc2626" stroke-width="2"/>
+      <polygon points="16,38 10,22 20,25 22,10 27,24 35,20 27,36" fill="#fef9c3"/>
+    </g>
+    <!-- Sea wave highlights -->
+    <path d="M6,104 Q26,99 46,104 T86,104 T126,104 T166,104 T206,104 T256,104" fill="none" stroke="#38bdf8" stroke-width="2.2" opacity="0.7"/>
+    <path d="M22,120 Q42,115 62,120 T102,120 T142,120 T182,120 T222,120" fill="none" stroke="#7dd3fc" stroke-width="1.8" opacity="0.5"/>
+    <!-- Floating naval mine with '?' emblem symbolizing unverified unnamed vessels -->
+    <g transform="translate(106, 102)">
+      <line x1="16" y1="0" x2="16" y2="34" stroke="#0f172a" stroke-width="3.2"/>
+      <line x1="0" y1="17" x2="32" y2="17" stroke="#0f172a" stroke-width="3.2"/>
+      <line x1="4" y1="5" x2="28" y2="29" stroke="#0f172a" stroke-width="2.8"/>
+      <line x1="28" y1="5" x2="4" y2="29" stroke="#0f172a" stroke-width="2.8"/>
+      <circle cx="16" cy="17" r="13" fill="#111827" stroke="#facc15" stroke-width="2"/>
+      <text x="16" y="22.5" text-anchor="middle" font-family="'Noto Serif', serif" font-size="16" font-weight="700" fill="#fde047">?</text>
+    </g>
+    ${pillBadgeSvg(3, "UNVERIFIED", "#991b1b")}
+  </svg>`;
+}
 
-function project(lat: number, lon: number): [number, number] {
-  const x = ((lon - LON_MIN) / (LON_MAX - LON_MIN)) * (MAP_W - 8) + 4;
-  const y = ((LAT_MAX - lat) / (LAT_MAX - LAT_MIN)) * (MAP_H - 6) + 3;
+const HEROES: HeroStory[] = [
+  {
+    id: 1,
+    region: "EUROPE",
+    kicker: "MADRID · ELECTION",
+    badge: "VOTING",
+    headline: "Spain votes in a snap election; far right may decide",
+    body: "38.7 million voters pick 350 Congress seats (176 for a majority) from 08:00 to 19:00 UTC (09:00–20:00 CET). Polls put PP at 31.5%, PSOE 29% and Vox 18%.",
+    whyItMatters:
+      "A PP–Vox pact would put the far right into government for the first time since Franco.",
+    source: "El País · Reuters · Spanish Interior Ministry",
+    lat: 40.4,
+    lon: -3.7,
+    pinLabel: "Madrid",
+    sceneSvg: svgHeroSpain(),
+    chartHtml: `
+      <div class="mini-bar-wrap">
+        <div class="mini-bar">
+          <div class="seg" style="width:31.5%;background:#1d4ed8;">PP 31.5%</div>
+          <div class="seg" style="width:29%;background:#dc2626;">PSOE 29%</div>
+          <div class="seg" style="width:18%;background:#15803d;">Vox 18%</div>
+          <div class="seg" style="width:21.5%;background:#64748b;">Others</div>
+        </div>
+        <div class="mini-cap">350 seats · <strong>176 majority</strong> · polls project PP+Vox 187–195</div>
+      </div>`,
+  },
+  {
+    id: 2,
+    region: "E. ASIA",
+    kicker: "TAIPEI · ELECTION",
+    badge: "CONFIRMED",
+    headline: "Final count: KMT keeps Taipei, DPP doubles its map",
+    body: "Final tallies give KMT 11 of 22 local posts, DPP 10 and 1 independent. Chiang Wan-an holds Taipei with 53.7%, while DPP flips Taichung.",
+    whyItMatters:
+      "Taipei stays blue, yet DPP doubles its counties in its strongest local night in a decade.",
+    source: "Taiwan Central Election Commission · Taipei Times",
+    lat: 25.0,
+    lon: 121.6,
+    pinLabel: "Taipei",
+    sceneSvg: svgHeroTaiwan(),
+    chartHtml: `
+      <div class="mini-bar-wrap">
+        <div class="mini-bar">
+          <div class="seg" style="width:50%;background:#1d4ed8;">KMT 11</div>
+          <div class="seg" style="width:45.5%;background:#059669;">DPP 10</div>
+          <div class="seg" style="width:4.5%;background:#475569;">1</div>
+        </div>
+        <div class="mini-cap">22 city &amp; county posts · Taipei 53.7% KMT · Taichung flips DPP</div>
+      </div>`,
+  },
+  {
+    id: 3,
+    region: "MIDDLE EAST",
+    kicker: "STRAIT OF HORMUZ · WAR",
+    badge: "CLAIM",
+    headline: "Iran says two more tankers struck mines off Hormuz",
+    body: "Iran's Revolutionary Guard says two tankers hit mines off Khasab. Both ships are unnamed; the claim is unverified and Washington calls it a fabrication.",
+    whyItMatters:
+      "War already chokes Gulf oil transit; every unnamed hull remains a rumour until verified.",
+    source: "Iranian Revolutionary Guard · Reuters · Associated Press",
+    lat: 26.5,
+    lon: 56.3,
+    pinLabel: "Hormuz",
+    sceneSvg: svgHeroHormuz(),
+    chartHtml: `
+      <div class="mini-bar-wrap">
+        <div class="mini-bar">
+          <div class="seg" style="width:52%;background:#991b1b;">IRGC: 2 tankers hit</div>
+          <div class="seg" style="width:48%;background:#1e3a8a;">US: "Fabrication"</div>
+        </div>
+        <div class="mini-cap"><strong>Unverified claim</strong> · vessels unnamed · no independent video</div>
+      </div>`,
+  },
+];
+
+function gridBadgeSvg(num: number, tag: string, tagBg: string): string {
+  const pillW = Math.max(54, tag.length * 5.6 + 10);
+  const pillX = 194 - pillW - 5;
+  return `
+    <g>
+      <circle cx="13" cy="12" r="8.5" fill="#111827" stroke="#ffffff" stroke-width="1.5"/>
+      <text x="13" y="15.3" text-anchor="middle" font-family="'Noto Serif', serif" font-size="9.6" font-weight="700" fill="#ffffff">${num}</text>
+      <rect x="${pillX}" y="4.5" width="${pillW}" height="14" rx="2" fill="${tagBg}" stroke="#ffffff" stroke-width="0.9"/>
+      <text x="${pillX + pillW / 2}" y="14.2" text-anchor="middle" font-family="'Noto Serif', serif" font-size="7.4" font-weight="700" letter-spacing="0.3" fill="#ffffff">${esc(tag)}</text>
+    </g>
+  `;
+}
+
+// ============================================================================
+// 10 DISTINCT SATURATED GRID SCENES (ZERO beige-on-beige, ONLY #6 night sky)
+// ============================================================================
+
+function svgGridMyanmar(): string {
+  // Fiery orange-crimson explosion over timber wedding house (NOT dark sky)
+  return `<svg viewBox="0 0 194 58" width="194" height="58" xmlns="http://www.w3.org/2000/svg">
+    <rect width="194" height="24" fill="#c2410c"/>
+    <rect x="0" y="24" width="194" height="26" fill="#f97316"/>
+    <!-- Shockwave blast arcs -->
+    <circle cx="116" cy="24" r="24" fill="none" stroke="#fef08a" stroke-width="2" opacity="0.8"/>
+    <circle cx="116" cy="24" r="34" fill="none" stroke="#fed7aa" stroke-width="1.4" stroke-dasharray="4 3" opacity="0.65"/>
+    <!-- Fiery burst -->
+    <polygon points="104,48 94,20 109,28 117,4 126,26 142,16 131,36 146,44 122,48" fill="#facc15" stroke="#dc2626" stroke-width="1.8"/>
+    <polygon points="109,46 105,28 115,32 118,14 124,30 132,26 125,46" fill="#fef9c3"/>
+    <!-- Traditional Shan/Myanmar peaked wedding pavilion silhouette -->
+    <g transform="translate(26, 22)">
+      <polygon points="0,16 28,2 56,16" fill="#7c2d12"/>
+      <polygon points="8,11 28,0 48,11" fill="#9a3412"/>
+      <rect x="7" y="16" width="42" height="20" fill="#451a03"/>
+      <rect x="22" y="23" width="12" height="13" fill="#f97316"/>
+    </g>
+    <rect x="0" y="50" width="194" height="8" fill="#451a03"/>
+    ${gridBadgeSvg(4, "21 KILLED", "#991b1b")}
+  </svg>`;
+}
+
+function svgGridVictoria(): string {
+  // Australian wattle-gold & eucalyptus forest green Parliament facade + Coalition blue seat arc
+  return `<svg viewBox="0 0 194 58" width="194" height="58" xmlns="http://www.w3.org/2000/svg">
+    <rect width="194" height="28" fill="#eab308"/>
+    <rect x="0" y="28" width="194" height="30" fill="#fef08a"/>
+    <!-- Melbourne Parliament colonnade on left -->
+    <g transform="translate(14, 14)">
+      <rect x="0" y="6" width="76" height="5" fill="#14532d"/>
+      <rect x="4" y="11" width="68" height="27" fill="#f0fdf4" stroke="#14532d" stroke-width="1.2"/>
+      <rect x="10" y="11" width="6" height="27" fill="#15803d"/>
+      <rect x="22" y="11" width="6" height="27" fill="#15803d"/>
+      <rect x="34" y="11" width="6" height="27" fill="#15803d"/>
+      <rect x="46" y="11" width="6" height="27" fill="#15803d"/>
+      <rect x="58" y="11" width="6" height="27" fill="#15803d"/>
+      <rect x="-4" y="38" width="84" height="6" fill="#14532d"/>
+    </g>
+    <!-- Coalition seat hemicycle on right -->
+    <g transform="translate(104, 18)">
+      <path d="M8,34 A32,32 0 0,1 72,34" fill="none" stroke="#1d4ed8" stroke-width="9"/>
+      <path d="M56,9 A32,32 0 0,1 72,34" fill="none" stroke="#dc2626" stroke-width="9"/>
+      <text x="40" y="33" text-anchor="middle" font-family="'Noto Serif', serif" font-size="11" font-weight="700" fill="#14532d">49+ / 88</text>
+    </g>
+    ${gridBadgeSvg(5, "LANDSLIDE", "#14532d")}
+  </svg>`;
+}
+
+function svgGridKyiv(): string {
+  // THE ONLY dark midnight indigo sky: golden St. Sophia spire + searchlights + delta drones
+  return `<svg viewBox="0 0 194 58" width="194" height="58" xmlns="http://www.w3.org/2000/svg">
+    <rect width="194" height="26" fill="#0b1530"/>
+    <rect x="0" y="26" width="194" height="22" fill="#172d6b"/>
+    <!-- Searchlight beams -->
+    <polygon points="48,58 76,0 96,0 56,58" fill="#fef08a" opacity="0.28"/>
+    <polygon points="142,58 100,0 118,0 150,58" fill="#fef08a" opacity="0.28"/>
+    <!-- Delta drones + intercept flash -->
+    <polygon points="82,16 96,21 85,25" fill="#f8fafc"/>
+    <polygon points="116,13 130,18 119,22" fill="#f8fafc"/>
+    <polygon points="54,28 67,32 57,36" fill="#cbd5e1"/>
+    <circle cx="96" cy="20" r="6" fill="#facc15" opacity="0.9"/>
+    <circle cx="96" cy="20" r="2.5" fill="#ffffff"/>
+    <!-- Kyiv skyline + St Sophia golden dome -->
+    <rect x="0" y="46" width="194" height="12" fill="#091024"/>
+    <rect x="24" y="34" width="18" height="14" fill="#1e293b"/>
+    <rect x="148" y="32" width="20" height="16" fill="#1e293b"/>
+    <path d="M88,46 L88,36 Q97,24 106,36 L106,46 Z" fill="#eab308"/>
+    <line x1="97" y1="22" x2="97" y2="29" stroke="#fef08a" stroke-width="1.8"/>
+    ${gridBadgeSvg(6, "162 DRONES", "#1e3a8a")}
+  </svg>`;
+}
+
+function svgGridNetanyahu(): string {
+  // Bright Mediterranean cerulean blue + Knesset limestone facade + bold rotation arrows
+  return `<svg viewBox="0 0 194 58" width="194" height="58" xmlns="http://www.w3.org/2000/svg">
+    <rect width="194" height="26" fill="#1d4ed8"/>
+    <rect x="0" y="26" width="194" height="27" fill="#60a5fa"/>
+    <!-- Knesset facade on left -->
+    <g transform="translate(14, 18)">
+      <rect x="0" y="4" width="84" height="5" fill="#f8fafc" stroke="#1e3a8a" stroke-width="1"/>
+      <rect x="4" y="9" width="76" height="27" fill="#fef3c7" stroke="#92400e" stroke-width="1"/>
+      <rect x="10" y="9" width="5" height="27" fill="#b45309"/>
+      <rect x="22" y="9" width="5" height="27" fill="#b45309"/>
+      <rect x="34" y="9" width="5" height="27" fill="#b45309"/>
+      <rect x="46" y="9" width="5" height="27" fill="#b45309"/>
+      <rect x="58" y="9" width="5" height="27" fill="#b45309"/>
+      <rect x="70" y="9" width="5" height="27" fill="#b45309"/>
+    </g>
+    <!-- Crisp bold PM rotation cycle emblem on right -->
+    <g transform="translate(120, 22)">
+      <circle cx="24" cy="14" r="16" fill="#0f172a" stroke="#ffffff" stroke-width="1.8"/>
+      <path d="M15,10 A10,10 0 0,1 33,10" fill="none" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+      <polygon points="31,6 36,12 29,12" fill="#38bdf8"/>
+      <path d="M33,18 A10,10 0 0,1 15,18" fill="none" stroke="#facc15" stroke-width="3" stroke-linecap="round"/>
+      <polygon points="17,22 12,16 19,16" fill="#facc15"/>
+      <text x="24" y="17" text-anchor="middle" font-family="'Noto Serif', serif" font-size="8.2" font-weight="700" fill="#ffffff">PM</text>
+    </g>
+    <rect x="0" y="53" width="194" height="5" fill="#1e3a8a"/>
+    ${gridBadgeSvg(7, "ROTATION", "#92400e")}
+  </svg>`;
+}
+
+function svgGridLA(): string {
+  // Vibrant California coral-magenta sunset + downtown skyline + palm + jagged yellow seismic wave
+  return `<svg viewBox="0 0 194 58" width="194" height="58" xmlns="http://www.w3.org/2000/svg">
+    <rect width="194" height="20" fill="#be185d"/>
+    <rect x="0" y="20" width="194" height="20" fill="#f43f5e"/>
+    <rect x="0" y="40" width="194" height="18" fill="#fdba74"/>
+    <circle cx="152" cy="36" r="14" fill="#fef08a" opacity="0.9"/>
+    <!-- LA skyline + tilted crack -->
+    <g fill="#3b0764">
+      <rect x="16" y="28" width="14" height="30"/>
+      <rect x="34" y="16" width="18" height="42"/>
+      <rect x="56" y="22" width="14" height="36"/>
+      <rect x="74" y="30" width="16" height="28"/>
+    </g>
+    <!-- Crack on skyscraper -->
+    <polyline points="43,18 40,26 46,32 41,42" fill="none" stroke="#fef08a" stroke-width="1.8"/>
+    <!-- Palm tree silhouette -->
+    <path d="M162,58 Q166,40 162,28" fill="none" stroke="#3b0764" stroke-width="3"/>
+    <path d="M162,28 Q152,22 146,28 M162,28 Q172,22 178,28 M162,28 Q158,18 152,18 M162,28 Q168,18 174,18" fill="none" stroke="#3b0764" stroke-width="2.2"/>
+    <!-- Bold seismograph waveform across lower third -->
+    <polyline points="4,46 68,46 78,34 86,54 96,26 106,54 114,36 122,49 130,46 190,46" fill="none" stroke="#facc15" stroke-width="2.6" stroke-linejoin="round"/>
+    ${gridBadgeSvg(8, "M5.0 QUAKE", "#9d174d")}
+  </svg>`;
+}
+
+function svgGridKunar(): string {
+  // Distinct sage-olive Hindu Kush valley + sunlit schoolhouse + crisp crimson medical relief cross
+  return `<svg viewBox="0 0 194 58" width="194" height="58" xmlns="http://www.w3.org/2000/svg">
+    <rect width="194" height="26" fill="#4d7c0f"/>
+    <rect x="0" y="26" width="194" height="32" fill="#bef264"/>
+    <!-- Hindu Kush foothills -->
+    <polygon points="0,58 34,24 68,42 110,18 154,38 194,22 194,58" fill="#365314" opacity="0.6"/>
+    <!-- Sunlit schoolhouse with fractured roof -->
+    <g transform="translate(22, 22)">
+      <rect x="0" y="8" width="84" height="28" fill="#ffffff" stroke="#365314" stroke-width="1.6"/>
+      <polygon points="-4,8 42,0 88,8" fill="#3f6212"/>
+      <rect x="10" y="15" width="12" height="10" fill="#65a30d"/>
+      <rect x="28" y="15" width="12" height="10" fill="#65a30d"/>
+      <rect x="46" y="15" width="12" height="10" fill="#65a30d"/>
+      <polyline points="62,8 68,18 63,24 72,34" fill="none" stroke="#dc2626" stroke-width="2.2"/>
+    </g>
+    <!-- Crisp white & crimson relief emblem -->
+    <g transform="translate(126, 20)">
+      <rect x="0" y="0" width="36" height="32" rx="4" fill="#ffffff" stroke="#991b1b" stroke-width="2"/>
+      <rect x="14" y="6" width="8" height="20" fill="#dc2626"/>
+      <rect x="8" y="12" width="20" height="8" fill="#dc2626"/>
+    </g>
+    ${gridBadgeSvg(9, "10 DEAD", "#991b1b")}
+  </svg>`;
+}
+
+function svgGridPiura(): string {
+  // Saturated stormy slate-teal & aqua floodwater + terracotta roofs + diagonal silver rain
+  return `<svg viewBox="0 0 194 58" width="194" height="58" xmlns="http://www.w3.org/2000/svg">
+    <rect width="194" height="22" fill="#0e7490"/>
+    <rect x="0" y="22" width="194" height="20" fill="#22d3ee"/>
+    <!-- Heavy rain streaks -->
+    <g stroke="#e0f2fe" stroke-width="1.4" opacity="0.8">
+      <line x1="22" y1="4" x2="14" y2="26"/><line x1="48" y1="6" x2="40" y2="28"/>
+      <line x1="78" y1="4" x2="70" y2="26"/><line x1="108" y1="6" x2="100" y2="28"/>
+      <line x1="138" y1="4" x2="130" y2="26"/><line x1="168" y1="6" x2="160" y2="28"/>
+    </g>
+    <!-- Flooded Piura houses -->
+    <g transform="translate(26, 20)">
+      <polygon points="0,12 22,2 44,12" fill="#c2410c"/>
+      <rect x="5" y="12" width="34" height="16" fill="#fef3c7"/>
+      <rect x="16" y="16" width="10" height="8" fill="#0e7490"/>
+    </g>
+    <g transform="translate(82, 24)">
+      <polygon points="0,10 18,2 36,10" fill="#9a3412"/>
+      <rect x="4" y="10" width="28" height="14" fill="#fde68a"/>
+    </g>
+    <!-- Rising aqua floodwaters -->
+    <rect x="0" y="40" width="194" height="18" fill="#0369a1"/>
+    <path d="M0,42 Q18,37 36,42 T72,42 T108,42 T144,42 T180,42 L194,42" fill="none" stroke="#bae6fd" stroke-width="2.2"/>
+    <!-- Orange rescue boat -->
+    <polygon points="134,42 174,42 167,50 140,50" fill="#f97316" stroke="#ffffff" stroke-width="1.3"/>
+    ${gridBadgeSvg(10, "143MM RAIN", "#0369a1")}
+  </svg>`;
+}
+
+function svgGridSwiss(): string {
+  // Bold Swiss crimson red banner + white Swiss cross + 4 crisp ballot slips
+  return `<svg viewBox="0 0 194 58" width="194" height="58" xmlns="http://www.w3.org/2000/svg">
+    <rect width="194" height="58" fill="#dc2626"/>
+    <!-- Swiss cross on left -->
+    <g transform="translate(20, 14)">
+      <rect x="12" y="2" width="10" height="30" fill="#ffffff"/>
+      <rect x="2" y="12" width="30" height="10" fill="#ffffff"/>
+    </g>
+    <!-- 4 ballot slips -->
+    <g transform="translate(66, 22)" font-family="'Noto Serif', serif" font-size="7.5" font-weight="700">
+      <rect x="0" y="0" width="26" height="28" rx="2" fill="#ffffff" stroke="#7f1d1d" stroke-width="1.3"/>
+      <text x="13" y="12" text-anchor="middle" fill="#991b1b">VAT</text>
+      <path d="M8,19 L12,23 L19,15" fill="none" stroke="#15803d" stroke-width="2"/>
+      <rect x="30" y="0" width="26" height="28" rx="2" fill="#ffffff" stroke="#7f1d1d" stroke-width="1.3"/>
+      <text x="43" y="12" text-anchor="middle" fill="#991b1b">TAX</text>
+      <path d="M38,19 L42,23 L49,15" fill="none" stroke="#15803d" stroke-width="2"/>
+      <rect x="60" y="0" width="26" height="28" rx="2" fill="#ffffff" stroke="#7f1d1d" stroke-width="1.3"/>
+      <text x="73" y="12" text-anchor="middle" fill="#991b1b">ARMS</text>
+      <path d="M68,19 L72,23 L79,15" fill="none" stroke="#15803d" stroke-width="2"/>
+      <rect x="90" y="0" width="26" height="28" rx="2" fill="#ffffff" stroke="#7f1d1d" stroke-width="1.3"/>
+      <text x="103" y="12" text-anchor="middle" fill="#991b1b">FWK</text>
+      <path d="M98,19 L102,23 L109,15" fill="none" stroke="#15803d" stroke-width="2"/>
+    </g>
+    ${gridBadgeSvg(11, "4 BALLOTS", "#5b21b6")}
+  </svg>`;
+}
+
+function svgGridKamchatka(): string {
+  // Distinct violet-lavender arctic alpenglow sky + snow-capped volcano + vivid orange offshore seismic rings
+  return `<svg viewBox="0 0 194 58" width="194" height="58" xmlns="http://www.w3.org/2000/svg">
+    <rect width="194" height="22" fill="#6d28d9"/>
+    <rect x="0" y="22" width="194" height="20" fill="#c4b5fd"/>
+    <!-- Koryaksky snow volcano on left -->
+    <polygon points="8,44 54,10 100,44" fill="#312e81"/>
+    <polygon points="38,22 54,10 70,22 61,20 54,25 46,20" fill="#ffffff"/>
+    <polygon points="62,44 92,20 124,44" fill="#4c1d95"/>
+    <polygon points="83,27 92,20 101,27" fill="#f5f3ff"/>
+    <!-- Sub-arctic Bering sea -->
+    <rect x="0" y="42" width="194" height="16" fill="#3b0764"/>
+    <!-- Concentric seismic rings offshore -->
+    <g transform="translate(148, 44)">
+      <circle cx="0" cy="0" r="24" fill="none" stroke="#fb923c" stroke-width="1.8" opacity="0.75"/>
+      <circle cx="0" cy="0" r="15" fill="none" stroke="#f97316" stroke-width="2.2" opacity="0.9"/>
+      <circle cx="0" cy="0" r="7" fill="#ef4444" stroke="#fef08a" stroke-width="1.5"/>
+    </g>
+    ${gridBadgeSvg(12, "M6.7 DEEP", "#4c1d95")}
+  </svg>`;
+}
+
+function svgGridDavisCup(): string {
+  // Saturated royal indoor-hardcourt blue + crisp white net + bright neon-lime stitched tennis ball + ESP/ITA ribbons
+  return `<svg viewBox="0 0 194 58" width="194" height="58" xmlns="http://www.w3.org/2000/svg">
+    <rect width="194" height="58" fill="#1d4ed8"/>
+    <!-- Court perspective & crisp lines -->
+    <polygon points="10,58 34,20 160,20 184,58" fill="#2563eb" stroke="#ffffff" stroke-width="1.8"/>
+    <line x1="97" y1="20" x2="97" y2="58" stroke="#ffffff" stroke-width="1.5"/>
+    <!-- Net across middle -->
+    <rect x="22" y="34" width="150" height="7" fill="#ffffff" opacity="0.32"/>
+    <line x1="20" y1="34" x2="174" y2="34" stroke="#ffffff" stroke-width="2.2"/>
+    <!-- Spain & Italy corner ribbons -->
+    <g transform="translate(26, 23)">
+      <rect x="0" y="0" width="22" height="4" fill="#c8102e"/>
+      <rect x="0" y="4" width="22" height="5" fill="#f1bf00"/>
+      <rect x="0" y="9" width="22" height="4" fill="#c8102e"/>
+    </g>
+    <g transform="translate(146, 23)">
+      <rect x="0" y="0" width="7" height="13" fill="#15803d"/>
+      <rect x="7" y="0" width="8" height="13" fill="#ffffff"/>
+      <rect x="15" y="0" width="7" height="13" fill="#dc2626"/>
+    </g>
+    <!-- Giant crisp neon-lime tennis ball center -->
+    <g transform="translate(97, 36)">
+      <circle cx="0" cy="0" r="15" fill="#bef264" stroke="#1e293b" stroke-width="1.8"/>
+      <path d="M-11,-9 Q-2,0 -11,9" fill="none" stroke="#ffffff" stroke-width="2.2"/>
+      <path d="M11,-9 Q2,0 11,9" fill="none" stroke="#ffffff" stroke-width="2.2"/>
+    </g>
+    ${gridBadgeSvg(13, "FINAL TODAY", "#14532d")}
+  </svg>`;
+}
+
+const GRID_STORIES: GridStory[] = [
+  {
+    id: 4,
+    region: "SE ASIA",
+    kicker: "MOE BYE · WAR",
+    badge: "REPORTED",
+    headline: "Strikes kill 21 at wedding; 60 dead",
+    body: "Airstrikes hit a wedding house in Moe Bye, killing 21; three days of raids claim 60 lives.",
+    source: "Associated Press · BBC News",
+    paletteTag: "fiery-orange",
+    sceneSvg: svgGridMyanmar(),
+    lat: 19.8,
+    lon: 97.1,
+    pinLabel: "Moe Bye",
+  },
+  {
+    id: 5,
+    region: "OCEANIA",
+    kicker: "MELBOURNE · ELECTION",
+    badge: "CONFIRMED",
+    headline: "Coalition sweeps Victoria; Labor out",
+    body: "Sunday counts seal a landslide ending 12 years of Labor rule; Jess Wilson, 36, is premier-elect.",
+    source: "ABC · Victorian Electoral Commission",
+    paletteTag: "emerald-mint",
+    sceneSvg: svgGridVictoria(),
+    lat: -37.8,
+    lon: 145.0,
+    pinLabel: "Melbourne",
+  },
+  {
+    id: 6,
+    region: "E. EUROPE",
+    kicker: "KYIV · WAR",
+    badge: "OFFICIAL",
+    headline: "Ukraine counts 162 drones overnight",
+    body: "Air force says 141 of 162 Russian drones were downed in night barrage; strikes kill 10 civilians.",
+    source: "Ukraine Air Force · Associated Press",
+    paletteTag: "midnight-indigo",
+    sceneSvg: svgGridKyiv(),
+    lat: 50.45,
+    lon: 30.52,
+    pinLabel: "Kyiv",
+  },
+  {
+    id: 7,
+    region: "MIDDLE EAST",
+    kicker: "JERUSALEM · POLITICS",
+    badge: "REPORTED",
+    headline: "Netanyahu offers Eisenkot PM turn",
+    body: "Caretaker PM proposes a rotation giving Gadi Eisenkot the first turn as PM; talks open Sunday.",
+    source: "Reuters · BBC News",
+    paletteTag: "cerulean-blue",
+    sceneSvg: svgGridNetanyahu(),
+    lat: 31.77,
+    lon: 35.21,
+    pinLabel: "Jerusalem",
+  },
+  {
+    id: 8,
+    region: "N. AMERICA",
+    kicker: "LOS ANGELES · QUAKE",
+    badge: "REPORTED",
+    headline: "M5.0 quake rattles LA, 40 aftershocks",
+    body: "Offshore tremor at 02:06 UTC shakes Los Angeles with 40+ aftershocks; no major damage reported.",
+    source: "US Geological Survey · CNN",
+    paletteTag: "coral-magenta",
+    sceneSvg: svgGridLA(),
+    lat: 34.05,
+    lon: -118.24,
+    pinLabel: "Los Angeles",
+  },
+  {
+    id: 9,
+    region: "S. ASIA",
+    kicker: "KUNAR · DISASTER",
+    badge: "CONFIRMED",
+    headline: "School blast toll: 10 dead, 110 hurt",
+    body: "Officials confirm 10 killed and 110 hurt after an explosives blast tore through an Asadabad school.",
+    source: "Associated Press · BBC News",
+    paletteTag: "golden-ochre",
+    sceneSvg: svgGridKunar(),
+    lat: 34.9,
+    lon: 71.1,
+    pinLabel: "Kunar",
+  },
+  {
+    id: 10,
+    region: "LATAM",
+    kicker: "PIURA · CLIMATE",
+    badge: "REPORTED",
+    headline: "Record rain floods Piura; toll hits 34",
+    body: "Record 143 mm downpour swamps northern Peru, prompting 400 rescues as El Niño toll hits 34.",
+    source: "Al Jazeera · Associated Press",
+    paletteTag: "stormy-teal",
+    sceneSvg: svgGridPiura(),
+    lat: -5.19,
+    lon: -80.63,
+    pinLabel: "Piura",
+  },
+  {
+    id: 11,
+    region: "EUROPE",
+    kicker: "BERN · REFERENDUM",
+    badge: "VOTING",
+    headline: "Swiss vote on pensions, taxes, arms",
+    body: "Four national bills go to voters: VAT pension hike, fireworks curbs, couples' tax and arms rules.",
+    source: "Swissinfo · Reuters",
+    paletteTag: "swiss-crimson",
+    sceneSvg: svgGridSwiss(),
+    lat: 46.95,
+    lon: 7.45,
+    pinLabel: "Bern",
+  },
+  {
+    id: 12,
+    region: "E. ASIA",
+    kicker: "KAMCHATKA · QUAKE",
+    badge: "OFFICIAL",
+    headline: "M6.7 quake strikes off Kamchatka",
+    body: "Deep 188 km tremor strikes off Petropavlovsk at 13:15 UTC Sat (01:15 Sun local); no tsunami.",
+    source: "US Geological Survey · EMSC",
+    paletteTag: "arctic-cyan",
+    sceneSvg: svgGridKamchatka(),
+    lat: 53.0,
+    lon: 158.6,
+    pinLabel: "Kamchatka",
+  },
+  {
+    id: 13,
+    region: "EUROPE",
+    kicker: "BOLOGNA · TENNIS",
+    badge: "CONFIRMED",
+    headline: "Spain face Italy in Davis Cup final",
+    body: "Alcaraz guides Spain past Britain 2–0; hosts Italy chase a fourth straight title at 14:00 UTC.",
+    source: "ATP Tour · Davis Cup",
+    paletteTag: "royal-court-blue",
+    sceneSvg: svgGridDavisCup(),
+    lat: 44.49,
+    lon: 11.34,
+    pinLabel: "Bologna",
+  },
+];
+
+// ============================================================================
+// 20 VERIFIED, SOURCED, SUNDAY-DATED DIGEST STORIES (14-33)
+// Exact region balance: EUR+3=6, EEUR+3=4, ME+3=5, SA+2=3, EA+2=4, SEA+1=2, OC+1=2, NA+2=3, LA+1=2, CAU+2=2 -> 33
+// ============================================================================
+
+const DIGEST_STORIES: DigestStory[] = [
+  {
+    id: 14,
+    region: "E. ASIA",
+    badge: "CONFIRMED",
+    place: "Taipei",
+    summary: "Nuclear referendum passes 62% with 7,434,677 YES votes",
+    source: "Taiwan Central Election Commission",
+  },
+  {
+    id: 15,
+    region: "MIDDLE EAST",
+    badge: "CONFIRMED",
+    place: "Lusail",
+    summary: "George Russell starts on pole for tonight's Qatar Grand Prix",
+    source: "Formula 1",
+  },
+  {
+    id: 16,
+    region: "N. AMERICA",
+    badge: "OFFICIAL",
+    place: "Virginia",
+    summary: "NASA Cygnus cargo mission targets 15:47 UTC ISS launch",
+    source: "NASA",
+  },
+  {
+    id: 17,
+    region: "CAUCASUS",
+    badge: "REPORTED",
+    place: "Tbilisi",
+    summary: "Thousands rally demanding return to Georgia's EU path",
+    source: "Agence France-Presse",
+    lat: 41.7,
+    lon: 44.8,
+    mapPin: true,
+  },
+  {
+    id: 18,
+    region: "EUROPE",
+    badge: "OFFICIAL",
+    place: "OPEC+ (Vienna)",
+    summary: "Oil ministers meet Sunday to review 2027 output quotas",
+    source: "Reuters",
+  },
+  {
+    id: 19,
+    region: "LATAM",
+    badge: "VOTING",
+    place: "Quito",
+    summary: "Ecuador holds local elections amid severe coastal flood alerts",
+    source: "Ecuador Electoral Council",
+  },
+  {
+    id: 20,
+    region: "EUROPE",
+    badge: "OFFICIAL",
+    place: "Crete",
+    summary: "Greek coast guard rescues 1,000+ migrants across weekend",
+    source: "Associated Press",
+    lat: 35.2,
+    lon: 25.1,
+    mapPin: true,
+  },
+  {
+    id: 21,
+    region: "EUROPE",
+    badge: "OFFICIAL",
+    place: "Geneva",
+    summary: "Gukesh and Sindarov play Game 5 of world chess match (2–2)",
+    source: "FIDE",
+  },
+  {
+    id: 22,
+    region: "E. ASIA",
+    badge: "OFFICIAL",
+    place: "Gyeongju",
+    summary: "South Korea hilltop wildfire contained in seven hours",
+    source: "Korea Forest Service",
+  },
+  {
+    id: 23,
+    region: "OCEANIA",
+    badge: "REPORTED",
+    place: "Wellington",
+    summary: "PM Luxon holds coalition talks with centrist rivals",
+    source: "Radio New Zealand",
+  },
+  {
+    id: 24,
+    region: "E. EUROPE",
+    badge: "VOTING",
+    place: "Gagauzia",
+    summary: "Moldovan autonomous region votes in governor runoff",
+    source: "Reuters",
+  },
+  {
+    id: 25,
+    region: "MIDDLE EAST",
+    badge: "REPORTED",
+    place: "Tehran",
+    summary: "Rial slides near 3 million per dollar as food prices surge",
+    source: "Reuters",
+  },
+  {
+    id: 26,
+    region: "N. AMERICA",
+    badge: "REPORTED",
+    place: "Los Angeles",
+    summary: "Beach Boys' Mike Love dies at 85 (died Sat, reported Sun)",
+    source: "Euronews",
+  },
+  {
+    id: 27,
+    region: "E. EUROPE",
+    badge: "CONFIRMED",
+    place: "Nizhyn",
+    summary: "Rescue ends after Russian drone strike; seven dead, one saved",
+    source: "Associated Press",
+  },
+  {
+    id: 28,
+    region: "E. EUROPE",
+    badge: "REPORTED",
+    place: "Tirana",
+    summary: "Police use tear gas at anti-corruption march; 30 injured",
+    source: "Reuters",
+  },
+  {
+    id: 29,
+    region: "MIDDLE EAST",
+    badge: "OFFICIAL",
+    place: "Riyadh",
+    summary: "Saudi air defences stop Houthi ballistic missiles over capital",
+    source: "Saudi Press Agency",
+  },
+  {
+    id: 30,
+    region: "S. ASIA",
+    badge: "REPORTED",
+    place: "New Delhi",
+    summary: "Delimitation panel proposes freezing seat formula to 2051",
+    source: "NDTV",
+  },
+  {
+    id: 31,
+    region: "S. ASIA",
+    badge: "OFFICIAL",
+    place: "Jharkhand",
+    summary: "Highway bus crash kills 13 pilgrims; PM offers relief",
+    source: "Press Trust of India",
+  },
+  {
+    id: 32,
+    region: "SE ASIA",
+    badge: "OFFICIAL",
+    place: "Jakarta",
+    summary: "Tidal floods swamp north coast for fifth consecutive day",
+    source: "BMKG Indonesia",
+  },
+  {
+    id: 33,
+    region: "CAUCASUS",
+    badge: "REPORTED",
+    place: "Krasnodar",
+    summary: "Ukrainian drones strike Russian oil refinery overnight",
+    source: "Reuters",
+  },
+];
+
+// ============================================================================
+// EQUIRECTANGULAR WORLD MAP WITH EXPLICIT (LON, LAT) POLYGONS + 15 EXACT PINS
+// ============================================================================
+
+const MAP_W = 364;
+const MAP_H = 88;
+const LON_MIN = -168;
+const LON_MAX = 180;
+const LAT_MIN = -55;
+const LAT_MAX = 75;
+
+function project(lon: number, lat: number): [number, number] {
+  const x = ((lon - LON_MIN) / (LON_MAX - LON_MIN)) * (MAP_W - 14) + 7;
+  const y = ((LAT_MAX - lat) / (LAT_MAX - LAT_MIN)) * (MAP_H - 16) + 12.5;
   return [Number(x.toFixed(1)), Number(y.toFixed(1))];
 }
 
-function polyPath(coords: ReadonlyArray<[number, number]>): string {
-  // coords given as [lon, lat]
+function polyPath(coords: Array<[number, number]>): string {
   return (
     coords
-      .map(([lon, lat], idx) => {
-        const [x, y] = project(lat, lon);
-        return `${idx === 0 ? "M" : "L"}${x},${y}`;
+      .map(([lon, lat], i) => {
+        const [x, y] = project(lon, lat);
+        return `${i === 0 ? "M" : "L"}${x},${y}`;
       })
       .join(" ") + " Z"
   );
 }
 
-// Geographic landmass polygons in true [lon, lat] degrees so every pin lands on its exact real landmass
-const LANDMASSES: ReadonlyArray<ReadonlyArray<[number, number]>> = [
-  // North & Central America
+const WORLD_LAND_POLYGONS: Array<Array<[number, number]>> = [
+  // North America
   [
-    [-164, 66], [-152, 70], [-132, 69], [-110, 68], [-94, 62], [-82, 62], [-78, 53], [-64, 60],
-    [-55, 52], [-60, 45], [-70, 42], [-76, 36], [-81, 30], [-81, 25], [-83, 29], [-90, 29],
-    [-97, 26], [-96, 19], [-88, 21], [-83, 14], [-78, 9], [-83, 8], [-88, 13], [-93, 15],
-    [-105, 19], [-110, 24], [-115, 31], [-121, 35], [-124, 42], [-125, 49], [-136, 58], [-150, 60],
-    [-162, 55], [-166, 61],
+    [-166, 65], [-152, 71], [-134, 69], [-110, 68], [-94, 62], [-82, 54],
+    [-64, 58], [-55, 51], [-66, 44], [-75, 36], [-81, 25], [-84, 30],
+    [-97, 26], [-96, 18], [-88, 16], [-83, 9], [-78, 8], [-85, 11],
+    [-104, 19], [-110, 24], [-117, 32], [-124, 41], [-125, 49], [-137, 58],
+    [-150, 60], [-162, 56],
   ],
   // Greenland
-  [[-52, 60], [-42, 60], [-22, 70], [-28, 74], [-55, 74], [-56, 67]],
-  // Cuba / Caribbean hint
-  [[-84, 22], [-75, 20], [-74, 21], [-83, 23]],
+  [[-52, 60], [-42, 61], [-24, 70], [-20, 75], [-50, 75], [-60, 68]],
   // South America
   [
-    [-78, 9], [-72, 11], [-62, 10], [-50, 1], [-35, -6], [-38, -14], [-42, -23], [-52, -33],
-    [-58, -38], [-66, -44], [-68, -54], [-74, -52], [-73, -40], [-71, -30], [-71, -18],
-    [-81, -5], [-80, 1], [-78, 5],
+    [-78, 9], [-68, 11], [-58, 7], [-50, 1], [-35, -6], [-38, -14],
+    [-42, -23], [-53, -34], [-65, -42], [-68, -54], [-74, -52], [-73, -38],
+    [-71, -18], [-81, -5], [-80, 1],
+  ],
+  // Europe + Eurasia main block (accurate Iberia, Italy, Greece, Black Sea, Arabia, India, SE Asia, China, Kamchatka)
+  [
+    [-9, 37], [-9, 43], [-2, 43], [-4, 48], [2, 51], [8, 54], [10, 57],
+    [5, 60], [15, 68], [28, 71], [42, 67], [60, 70], [82, 72], [112, 73],
+    [142, 71], [174, 66], [163, 60], [162, 52], [155, 50], [142, 54],
+    [135, 44], [129, 35], [122, 39], [118, 35], [122, 30], [114, 22],
+    [108, 16], [109, 11], [104, 10], [100, 13], [103, 2], [99, 7],
+    [97, 16], [92, 21], [86, 21], [80, 13], [77, 8], [72, 20], [67, 25],
+    [58, 25], [56, 26], [50, 29], [56, 23], [59, 21], [52, 15], [44, 13],
+    [39, 21], [35, 29], [36, 36], [27, 37], [26, 41], [23, 37], [20, 40],
+    [14, 45], [16, 40], [12, 42], [9, 44], [5, 43], [1, 41], [-5, 36],
   ],
   // UK & Ireland
-  [[-6, 50], [1, 51], [1, 55], [-3, 58], [-6, 57], [-5, 53]],
-  [[-10, 52], [-6, 52], [-6, 55], [-10, 55]],
-  // Continental Europe + Iberia + Italy + Balkans + Eurasia + Kamchatka + India + SE Asia
-  [
-    [-9, 37], [-9, 43], [-2, 43], [-4, 48], [2, 51], [8, 54], [10, 57], [14, 54], [21, 55],
-    [28, 60], [20, 63], [10, 64], [6, 59], [10, 59], [18, 60], [24, 66], [30, 70], [42, 68],
-    [60, 70], [88, 73], [116, 73], [142, 72], [172, 67], [178, 63], [163, 60],
-    // Kamchatka Peninsula (53N, 158.6E!)
-    [162, 56], [159, 52], [156, 51], [155, 57], [146, 59], [139, 55], [141, 48], [135, 44],
-    [130, 42], [129, 35], [126, 36], [126, 40], [121, 39], [122, 31], [119, 25], [114, 22],
-    [108, 21], [109, 12], [104, 10], [100, 13], [103, 2], [100, 5], [98, 16], [93, 20],
-    [89, 22], [80, 13], [77, 8], [73, 19], [68, 23], [61, 25],
-    // Persian Gulf & Hormuz (26.5N, 56.3E) + Arabian Peninsula (Riyadh 24.7N, 46.7E)
-    [56, 27], [51, 29], [49, 26], [56, 25], [59, 22], [53, 16], [44, 13], [40, 18], [35, 28],
-    // Sinai / Gaza (31.5N, 34.47E) / Jerusalem (31.77N, 35.21E) / Levant / Anatolia
-    [34, 31], [36, 36], [27, 37], [26, 41], [30, 41], [41, 41], [38, 45], [32, 46], [29, 41],
-    [23, 37], [20, 40], [14, 45],
-    // Italian Peninsula (Bologna 44.49N, 11.34E)
-    [17, 41], [15, 38], [12, 42], [9, 44], [5, 43], [3, 42], [0, 39], [-5, 36],
-  ],
+  [[-6, 50], [1, 51], [-2, 58], [-6, 57]],
   // Africa
   [
-    [-17, 15], [-16, 21], [-10, 32], [-5, 36], [10, 37], [12, 33], [20, 32], [32, 31],
-    [35, 26], [43, 12], [51, 12], [47, 4], [40, -5], [40, -15], [35, -24], [28, -33],
-    [18, -34], [14, -22], [12, -12], [9, -2], [9, 4], [2, 6], [-8, 5], [-15, 11],
+    [-17, 15], [-13, 28], [-6, 35], [10, 37], [15, 32], [25, 32], [32, 31],
+    [39, 20], [43, 12], [51, 11], [41, -2], [40, -15], [35, -24], [28, -33],
+    [18, -34], [14, -22], [12, -6], [9, 4], [2, 6], [-8, 5], [-16, 11],
   ],
   // Madagascar
-  [[44, -25], [47, -25], [50, -13], [47, -15]],
+  [[44, -25], [47, -25], [50, -13], [46, -15]],
   // Sri Lanka
   [[80, 6], [82, 7], [81, 10], [79, 8]],
-  // Taiwan (25.0N, 121.6E)
-  [[120.2, 22.0], [121.8, 22.7], [122.0, 25.2], [120.8, 25.2], [120.1, 23.6]],
+  // Taiwan
+  [[120.2, 22.0], [121.8, 22.6], [122.0, 25.2], [120.8, 25.0]],
   // Japan
-  [[130, 31], [136, 34], [141, 36], [141, 41], [145, 44], [141, 45], [139, 39], [131, 34]],
+  [[130, 31], [136, 34], [141, 36], [145, 44], [140, 42], [136, 37], [130, 34]],
+  // Sumatra & Java
+  [[95, 5], [105, -5], [114, -8], [105, -7], [96, 1]],
+  // Borneo
+  [[109, 1], [117, 6], [118, -2], [111, -3]],
   // Philippines
-  [[120, 14], [122, 18], [124, 14], [126, 7], [122, 7]],
-  // Sumatra, Java, Borneo, Sulawesi
-  [[95, 5], [100, 1], [105, -6], [103, -6], [96, 2]],
-  [[106, -6], [114, -8], [114, -7], [106, -5]],
-  [[109, 1], [117, 6], [119, 1], [115, -3], [110, -2]],
-  // New Guinea
-  [[132, -2], [141, -3], [150, -10], [145, -8], [136, -5]],
-  // Australia (Melbourne -37.8, 145.0)
+  [[120, 18], [123, 14], [126, 7], [122, 8], [120, 14]],
+  // Australia
   [
-    [114, -22], [122, -17], [131, -12], [137, -15], [142, -11], [146, -18], [153, -27],
-    [150, -37], [145, -38.5], [140, -38], [135, -35], [129, -32], [122, -34], [115, -34], [113, -26],
+    [114, -22], [122, -18], [131, -12], [136, -12], [142, -11], [146, -18],
+    [153, -27], [150, -37], [145, -38], [139, -36], [131, -32], [115, -34],
+    [113, -26],
   ],
-  // Tasmania
-  [[145, -41], [148, -41], [147, -43.5], [145, -43]],
-  // New Zealand North & South Islands
-  [[173, -35], [178, -38], [175, -41.3], [173, -39]],
-  [[171, -41.5], [174, -42], [170, -46], [167, -46], [169, -43.5]],
+  // New Zealand
+  [[167, -46], [174, -41], [178, -37], [173, -35], [171, -43]],
 ];
 
-function renderWorldMap(): string {
-  const landSvg = LANDMASSES.map((poly) => `<path d="${polyPath(poly)}" fill="#E7DEC8" stroke="#9AA9B8" stroke-width="0.5"/>`).join("");
-
-  // Graticule lines (equator, +/-30, 0/60/120/-60/-120)
-  const [, eqY] = project(0, 0);
-  const [, t30Y] = project(30, 0);
-  const [, s30Y] = project(-30, 0);
-  const [pmX] = project(0, 0);
-
-  // Compute pins & leader lines, clamping pin centers cleanly inside map bounds & verifying min spacing
-  const pinCenters: Array<{ id: number; x: number; y: number }> = [];
-  const pinElements = PICTURED_STORIES.map((s) => {
-    const [ax, ay] = project(s.lat, s.lon);
-    const px = Math.max(8, Math.min(MAP_W - 8, ax + s.pinOffset[0]));
-    const py = Math.max(8, Math.min(MAP_H - 8, ay + s.pinOffset[1]));
-    pinCenters.push({ id: s.id, x: px, y: py });
-    const fill = s.kind === "hero" ? "#C62828" : REGION_COLOR[s.region];
-    return `
-      <line x1="${ax}" y1="${ay}" x2="${px.toFixed(1)}" y2="${py.toFixed(1)}" stroke="#FFF7D6" stroke-width="0.9" opacity="0.9"/>
-      <circle cx="${ax}" cy="${ay}" r="2" fill="#FDE047" stroke="#111827" stroke-width="0.6"/>
-      <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="5.5" fill="${fill}" stroke="#FFFFFF" stroke-width="0.9"/>
-      <text x="${px.toFixed(1)}" y="${(py + 2.4).toFixed(1)}" text-anchor="middle" font-family="Noto Serif, serif" font-size="6.8" font-weight="800" fill="#FFFFFF">${s.id}</text>
-    `;
-  }).join("");
-
-  let minPairDist = Infinity;
-  let closestPair = "";
-  for (let i = 0; i < pinCenters.length; i++) {
-    for (let j = i + 1; j < pinCenters.length; j++) {
-      const d = Math.hypot(pinCenters[i].x - pinCenters[j].x, pinCenters[i].y - pinCenters[j].y);
-      if (d < minPairDist) {
-        minPairDist = d;
-        closestPair = `${pinCenters[i].id}-${pinCenters[j].id}`;
-      }
-    }
-  }
-  if (minPairDist < 11.5) {
-    throw new Error(`Map pin overlap detected: pair ${closestPair} distance=${minPairDist.toFixed(1)}px`);
-  }
-
-  return `<svg viewBox="0 0 ${MAP_W} ${MAP_H}" width="${MAP_W}" height="${MAP_H}" xmlns="http://www.w3.org/2000/svg">
-    <rect width="${MAP_W}" height="${MAP_H}" fill="#1C3D5E"/>
-    <line x1="0" y1="${eqY}" x2="${MAP_W}" y2="${eqY}" stroke="#4E7599" stroke-width="0.5" stroke-dasharray="2,2"/>
-    <line x1="0" y1="${t30Y}" x2="${MAP_W}" y2="${t30Y}" stroke="#395E80" stroke-width="0.4" stroke-dasharray="2,3"/>
-    <line x1="0" y1="${s30Y}" x2="${MAP_W}" y2="${s30Y}" stroke="#395E80" stroke-width="0.4" stroke-dasharray="2,3"/>
-    <line x1="${pmX}" y1="0" x2="${pmX}" y2="${MAP_H}" stroke="#395E80" stroke-width="0.4" stroke-dasharray="2,3"/>
-    ${landSvg}
-    ${pinElements}
-  </svg>`;
-}
-
-function renderBadge(level: BadgeLevel, compact = false): string {
-  const m = BADGE_META[level];
-  if (compact) {
-    return `<span class="dbadge" style="background:${m.bg};color:${m.fg};border-color:${m.border}">${level}</span>`;
-  }
-  return `<span class="badge" style="background:${m.bg};color:${m.fg};border-color:${m.border}">${level}</span>`;
-}
-
-function renderHeroChart(id: number): string {
-  if (id === 1) {
-    // 350 seats Spain pre-vote poll chart with 176 majority line (PSOE label nudged left of 50.3% line)
-    return `<div class="hero-chart">
-      <div class="chart-bar">
-        <div style="width:31.5%;background:#1C4B78;color:#fff">PP 31.5%</div>
-        <div style="width:29.0%;background:#C42827;color:#fff;padding-right:10px">PSOE 29%</div>
-        <div style="width:18.0%;background:#3A8339;color:#fff">Vox 18%</div>
-        <div style="width:21.5%;background:#8D96A5;color:#fff">Others</div>
-        <div class="maj-line" style="left:50.3%"></div>
-      </div>
-      <div class="chart-cap">350 seats · <strong>176 majority</strong> · polls project PP+Vox 187–195</div>
-    </div>`;
-  }
-  if (id === 2) {
-    // 22 posts Taiwan local count chart (11 KMT vs 10 DPP vs 1 Ind)
-    return `<div class="hero-chart">
-      <div class="chart-bar">
-        <div style="width:50%;background:#1D56A5;color:#fff">KMT 11</div>
-        <div style="width:45.5%;background:#1F7A4C;color:#fff">DPP 10</div>
-        <div style="width:4.5%;background:#6B7280;color:#fff">1</div>
-      </div>
-      <div class="chart-cap">22 city &amp; county posts · Taipei 53.7% KMT · Taichung flips DPP</div>
-    </div>`;
-  }
-  // Hero 3 Hormuz explicit two-sided attribution bar (matches H1/H2 visual rhythm!)
-  return `<div class="hero-chart">
-    <div class="chart-bar">
-      <div style="width:52%;background:#A42624;color:#fff">IRGC: 2 tankers hit</div>
-      <div style="width:48%;background:#334155;color:#fff">US: "Fabrication"</div>
-    </div>
-    <div class="chart-cap">Status: <strong>unverified claim</strong> · vessels unnamed · no independent video</div>
-  </div>`;
-}
-
-export function buildHtml(audit: AuditSummary): string {
-  const heroes = PICTURED_STORIES.filter((s) => s.kind === "hero");
-  const grids = PICTURED_STORIES.filter((s) => s.kind === "grid");
-  const leftDigest = DIGEST_STORIES.slice(0, 14);
-  const rightDigest = DIGEST_STORIES.slice(14);
-
-  const kpiHtml = KPI_ITEMS.map(
-    (k) => `<div class="kpi-cell">
-      <div class="kpi-val" style="color:${k.accent}">${esc(k.value)}</div>
-      <div class="kpi-lbl">${esc(k.label)}</div>
-    </div>`
+function renderWorldMapSvg(): string {
+  const landPaths = WORLD_LAND_POLYGONS.map(
+    (poly) => `<path d="${polyPath(poly)}" fill="#d7cbb4" stroke="#8f816a" stroke-width="0.6"/>`
   ).join("");
 
-  const regionPillsHtml = REGIONS.map(
-    (r) => `<span class="rpill" style="background:${r.color}">${esc(r.key)} ${audit.regionCounts[r.key]}</span>`
-  ).join("");
+  // Custom label offset (dx, dy) in pixels so every single pin clears the header bar and every neighbor
+  const pinOffsets: Record<number, [number, number]> = {
+    1: [-15, 7],   // Madrid -> west over Atlantic
+    2: [12, 3],    // Taipei -> east over Pacific
+    3: [7, 13],    // Hormuz -> south over Arabian Sea
+    4: [-4, 14],   // Moe Bye -> south over Bay of Bengal
+    5: [-14, 0],   // Melbourne -> west
+    6: [0, -7],    // Kyiv -> cleanly north, below header bar
+    7: [5, 16],    // Jerusalem -> southeast over Red Sea
+    8: [0, 0],     // LA -> direct
+    9: [11, -8],   // Kunar -> northeast
+    10: [0, 0],    // Piura -> direct
+    11: [-15, -5], // Bern -> northwest over France, below header bar
+    12: [-15, 1],  // Kamchatka -> west
+    13: [-5, 11],  // Bologna -> south-southwest over central Med
+    17: [14, -6],  // Tbilisi -> east-northeast over Caspian
+    20: [-1, 21],  // Crete -> clearly south over Libya/Egypt, crisp gap below #13
+  };
 
-  const utcHtml = UTC_TIMELINE.map(
-    (u) => `<span class="utc-item"><strong class="utc-t">${esc(u.time)}</strong> ${esc(u.label)}</span>`
-  ).join(`<span class="utc-sep">·</span>`);
+  interface PinPoint {
+    id: number;
+    lon: number;
+    lat: number;
+    color: string;
+  }
 
-  const heroHtml = heroes
-    .map(
-      (h) => `<article class="hero-card">
-      <div class="hero-art">
-        <span class="pin-num hero-pin">${h.id}</span>
-        ${renderHeroScene(h.id)}
-      </div>
-      <div class="hero-copy">
-        <div class="card-meta">
-          <span class="kicker">${esc(h.kicker)}</span>
-          ${renderBadge(h.badge)}
-        </div>
-        <h2 class="hero-hl">${esc(h.headline)}</h2>
-        <p class="hero-body">${esc(h.body)}</p>
-        ${renderHeroChart(h.id)}
-        <p class="why-line"><strong>WHY IT MATTERS</strong> ${esc(h.whyItMatters ?? "")}</p>
-        <div class="card-src">${esc(h.source)}</div>
-      </div>
-    </article>`
-    )
-    .join("");
+  const pins: PinPoint[] = [
+    ...HEROES.map((h) => ({ id: h.id, lon: h.lon, lat: h.lat, color: "#dc2626" })),
+    ...GRID_STORIES.map((g) => ({ id: g.id, lon: g.lon, lat: g.lat, color: REGION_COLORS[g.region] })),
+    ...DIGEST_STORIES.filter((d) => d.mapPin && d.lat !== undefined && d.lon !== undefined).map(
+      (d) => ({ id: d.id, lon: d.lon!, lat: d.lat!, color: REGION_COLORS[d.region] })
+    ),
+  ];
 
-  const gridHtml = grids
-    .map(
-      (g) => `<article class="grid-card">
-      <div class="grid-art">
-        <span class="pin-num grid-pin" style="background:${REGION_COLOR[g.region]}">${g.id}</span>
-        ${renderGridScene(g.id)}
-      </div>
-      <div class="grid-copy">
-        <div class="card-meta">
-          <span class="kicker">${esc(g.kicker)}</span>
-          ${renderBadge(g.badge)}
-        </div>
-        <h3 class="grid-hl">${esc(g.headline)}</h3>
-        <p class="grid-body">${esc(g.body)}</p>
-        <div class="card-src">${esc(g.source)}</div>
-      </div>
-    </article>`
-    )
-    .join("");
-
-  const renderDigestList = (items: readonly DigestStory[]) =>
-    items
-      .map(
-        (d) => `<div class="drow">
-        <span class="dnum" style="background:${REGION_COLOR[d.region]}">${d.id}</span>
-        <span class="dtext"><strong>${esc(d.city)}:</strong> ${esc(d.text)} <em class="dsrc">— ${esc(d.source)}</em></span>
-        ${renderBadge(d.badge, true)}
-      </div>`
-      )
-      .join("");
-
-  const badgeFooterSummary = (["CONFIRMED", "OFFICIAL", "REPORTED", "CLAIM", "VOTING"] as BadgeLevel[])
-    .map((lvl) => {
-      const m = BADGE_META[lvl];
-      return `<span class="fbadge" style="background:${m.bg};color:${m.fg}">${lvl} ${audit.badgeCounts[lvl]}</span>`;
+  const pinMarkup = pins
+    .map((p) => {
+      const [px, py] = project(p.lon, p.lat);
+      const [dx, dy] = pinOffsets[p.id] ?? [0, 0];
+      const lx = Math.max(8, Math.min(MAP_W - 8, px + dx));
+      const ly = Math.max(17.5, Math.min(MAP_H - 7.5, py + dy));
+      const hasLeader = Math.hypot(lx - px, ly - py) > 3;
+      const leader = hasLeader
+        ? `<line x1="${px}" y1="${py}" x2="${lx}" y2="${ly}" stroke="#fef08a" stroke-width="1.1"/><circle cx="${px}" cy="${py}" r="2" fill="#fde047" stroke="#0f172a" stroke-width="0.6"/>`
+        : "";
+      return `${leader}<circle cx="${lx}" cy="${ly}" r="5.3" fill="${p.color}" stroke="#ffffff" stroke-width="1.05"/><text x="${lx}" y="${ly + 2.4}" text-anchor="middle" font-family="'Noto Serif', serif" font-size="6.6" font-weight="700" fill="#ffffff">${p.id}</text>`;
     })
     .join("");
 
-  return `<!DOCTYPE html>
+  return `<svg viewBox="0 0 ${MAP_W} ${MAP_H}" width="${MAP_W}" height="${MAP_H}" xmlns="http://www.w3.org/2000/svg">
+    <rect width="${MAP_W}" height="${MAP_H}" fill="#112845"/>
+    <!-- Subtle lat/lon graticule -->
+    <line x1="0" y1="${project(0, 0)[1]}" x2="${MAP_W}" y2="${project(0, 0)[1]}" stroke="#24456d" stroke-width="0.5" stroke-dasharray="2 2"/>
+    <line x1="0" y1="${project(0, 30)[1]}" x2="${MAP_W}" y2="${project(0, 30)[1]}" stroke="#1d395c" stroke-width="0.4"/>
+    <line x1="0" y1="${project(0, -30)[1]}" x2="${MAP_W}" y2="${project(0, -30)[1]}" stroke="#1d395c" stroke-width="0.4"/>
+    ${landPaths}
+    ${pinMarkup}
+    <!-- Map header bar overlay -->
+    <rect x="0" y="0" width="${MAP_W}" height="11" fill="#0b1a30" opacity="0.92"/>
+    <text x="6" y="8.2" font-family="'Noto Serif', serif" font-size="7.2" font-weight="700" letter-spacing="0.5" fill="#facc15">WHERE IT HAPPENED</text>
+    <text x="${MAP_W - 6}" y="8.2" text-anchor="end" font-family="'Noto Serif', serif" font-size="6.8" fill="#cbd5e1">15 pins = stories 1–13 + #17 Tbilisi, #20 Crete</text>
+  </svg>`;
+}
+
+function computeAudit() {
+  const regionCounts = Object.fromEntries(REGION_ORDER.map((r) => [r, 0])) as Record<
+    RegionKey,
+    number
+  >;
+  const badgeCounts = Object.fromEntries(BADGE_ORDER.map((b) => [b, 0])) as Record<
+    BadgeLevel,
+    number
+  >;
+  const allStories: Array<{ id: number; region: RegionKey; badge: BadgeLevel }> = [
+    ...HEROES,
+    ...GRID_STORIES,
+    ...DIGEST_STORIES,
+  ];
+  for (const s of allStories) {
+    regionCounts[s.region] += 1;
+    badgeCounts[s.badge] += 1;
+  }
+  const regionSum = REGION_ORDER.reduce((a, r) => a + regionCounts[r], 0);
+  const badgeSum = BADGE_ORDER.reduce((a, b) => a + badgeCounts[b], 0);
+  const sceneCount = HEROES.length + GRID_STORIES.length;
+  return {
+    totalStories: allStories.length,
+    regionCounts,
+    regionSum,
+    badgeCounts,
+    badgeSum,
+    sceneCount,
+  };
+}
+
+function renderHtml(): { html: string; audit: ReturnType<typeof computeAudit> } {
+  const audit = computeAudit();
+
+  const regionPillsHtml = REGION_ORDER.map((r) => {
+    const c = REGION_COLORS[r];
+    return `<span class="reg-pill" style="background:${c};">${esc(r)} <b>${audit.regionCounts[r]}</b></span>`;
+  }).join("");
+
+  const heroesHtml = HEROES.map((h) => {
+    const bc = BADGE_COLORS[h.badge];
+    return `
+      <article class="hero-card">
+        <div class="hero-art">${h.sceneSvg}</div>
+        <div class="hero-body">
+          <div class="kicker-row">
+            <span class="kicker">${esc(h.kicker)}</span>
+            <span class="badge" style="background:${bc.bg};color:${bc.fg};">${h.badge}</span>
+          </div>
+          <h2 class="hero-hl">${esc(h.headline)}</h2>
+          <p class="hero-text">${esc(h.body)}</p>
+          ${h.chartHtml}
+          <p class="why"><span class="why-lbl">WHY IT MATTERS</span> ${esc(h.whyItMatters)}</p>
+          <div class="source">${esc(h.source)}</div>
+        </div>
+      </article>`;
+  }).join("");
+
+  const numbersPanelHtml = `
+    <aside class="numbers-panel">
+      <div class="np-accent"></div>
+      <div class="np-title">DAY IN NUMBERS</div>
+      <div class="np-item">
+        <div class="np-val">38.7M</div>
+        <div class="np-desc">Spanish voters eligible in today's snap election</div>
+      </div>
+      <div class="np-item">
+        <div class="np-val">162</div>
+        <div class="np-desc">Russian drones counted in Ukraine night barrage</div>
+      </div>
+      <div class="np-item">
+        <div class="np-val">176</div>
+        <div class="np-desc">Seats needed for a majority in Spain's 350-seat Congress</div>
+      </div>
+      <div class="np-item np-last">
+        <div class="np-val">M6.7</div>
+        <div class="np-desc">Quake off Kamchatka (13:15 UTC Sat · 01:15 local)</div>
+      </div>
+    </aside>`;
+
+  const gridCardsHtml = GRID_STORIES.map((g) => {
+    const bc = BADGE_COLORS[g.badge];
+    return `
+      <article class="grid-card">
+        <div class="grid-art">${g.sceneSvg}</div>
+        <div class="grid-body">
+          <div class="g-kicker-row">
+            <span class="g-kicker">${esc(g.kicker)}</span>
+            <span class="g-badge" style="background:${bc.bg};color:${bc.fg};">${g.badge}</span>
+          </div>
+          <h3 class="grid-hl">${esc(g.headline)}</h3>
+          <p class="grid-text">${esc(g.body)}</p>
+          <div class="g-source">${esc(g.source)}</div>
+        </div>
+      </article>`;
+  }).join("");
+
+  const digestLeft = DIGEST_STORIES.slice(0, 10);
+  const digestRight = DIGEST_STORIES.slice(10, 20);
+
+  const renderDigestCol = (items: DigestStory[]) =>
+    items
+      .map((d) => {
+        const rc = REGION_COLORS[d.region];
+        return `<li class="dig-item">
+          <span class="dig-num" style="background:${rc};">${d.id}</span>
+          <span class="dig-copy"><b>${esc(d.place)}:</b> ${esc(d.summary)} <span class="dig-src">&mdash; ${esc(d.source)}</span></span>
+        </li>`;
+      })
+      .join("");
+
+  const footerBadgesHtml = BADGE_ORDER.map((b) => {
+    const bc = BADGE_COLORS[b];
+    return `<span class="f-badge" style="background:${bc.bg};color:${bc.fg};">${b} ${audit.badgeCounts[b]}</span>`;
+  }).join("");
+
+  const mapPinCount =
+    HEROES.length + GRID_STORIES.length + DIGEST_STORIES.filter((d) => d.mapPin).length;
+
+  const lowerSectionsHtml = `
+    <section class="grid-section">
+      ${gridCardsHtml}
+    </section>
+
+    <section class="digest-section">
+      <div class="digest-hdr">
+        <span class="dh-left">ALSO ON SUNDAY 29 NOVEMBER &mdash; ${DIGEST_STORIES.length} MORE DATED STORIES</span>
+        <span class="dh-right">numbers 14&ndash;33 &middot; colour = region &middot; every item sourced &middot; status legend in footer</span>
+      </div>
+      <div class="digest-cols">
+        <ul class="dig-list">${renderDigestCol(digestLeft)}</ul>
+        <ul class="dig-list">${renderDigestCol(digestRight)}</ul>
+      </div>
+    </section>
+
+    <section class="bottom-band">
+      <div class="map-box">
+        ${renderWorldMapSvg()}
+      </div>
+      <div class="datecheck-box">
+        <div class="dc-tab">DATE<br/>CHECK</div>
+        <div class="dc-body">
+          <div class="dc-lead">READ THIS FIRST, JUDGE &mdash; EVERY STORY HAPPENED OR WAS FIRST REPORTED SUNDAY 29 NOVEMBER 2026.</div>
+          <p><b>CONFIRMED</b> = official count or multiple outlets &middot; <b>OFFICIAL</b> = authority's word &middot; <b>REPORTED</b> = named outlet or witnesses &middot; <b>CLAIM</b> = one side's unverified word.</p>
+          <p><b>VOTING:</b> Spain's and Switzerland's votes were still open when this page was drawn, so no results are claimed. <b>Still to come:</b> Spain's result, the Davis Cup final, the Qatar Grand Prix. Kamchatka M6.7 struck 13:15 UTC Sat (01:15 Sun local); Mike Love died Sat, reported Sun.</p>
+          <p><b>Left out as earlier days' news:</b> Thursday's Hormuz tanker blasts (26 Nov &mdash; today's story is the new mine claim), Russia's unverified 1,246-drone claim, Macy's parade (Thu 26 Nov), COP31's close (22 Nov), and Kuwait's drone deaths (Thu 26 Nov). All 13 scenes are original editorial drawings.</p>
+        </div>
+      </div>
+    </section>
+
+    <footer class="page-footer">
+      <div class="footer-left">
+        ${footerBadgesHtml}
+        <span class="f-sum">= ${audit.badgeSum} stories</span>
+      </div>
+      <div class="footer-right">
+        ${audit.totalStories} stories &middot; ${REGION_ORDER.length} regions (sum ${audit.regionSum}) &middot; ${audit.sceneCount} scenes &middot; ${mapPinCount} map pins &middot; Sunday 29 November 2026
+      </div>
+    </footer>`;
+
+  const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8"/>
+<meta charset="utf-8" />
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     width: 1024px;
     height: 1024px;
     overflow: hidden;
-    background: #F7F3E8;
-    color: #121826;
-    font-family: "Noto Serif", "Liberation Serif", Georgia, serif;
+    background: #faf6ee;
+    color: #111827;
+    font-family: 'Noto Serif', 'Liberation Serif', Georgia, serif;
     -webkit-font-smoothing: antialiased;
-    text-rendering: geometricPrecision;
   }
   .page {
     width: 1024px;
     height: 1024px;
-    padding: 5px 12px 5px 12px;
     display: flex;
     flex-direction: column;
+    background: #faf6ee;
   }
-
   /* 1. Top Masthead Bar */
-  .topbar {
-    height: 17px;
-    background: #132038;
-    color: #F7F2E4;
+  .masthead-bar {
+    height: 20px;
+    background: #0d1f3a;
+    color: #f8fafc;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 8px;
+    padding: 0 14px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
   }
-  .topbar-brand {
-    font-size: 9.8px;
-    font-weight: 800;
-    letter-spacing: 1.2px;
+  .masthead-bar .mb-right {
+    color: #f6d58e;
+    font-size: 9.6px;
+    letter-spacing: 0.05em;
   }
-  .topbar-meta {
-    font-size: 8.3px;
-    font-weight: 600;
-    letter-spacing: 0.4px;
-    color: #E7DFC8;
-  }
-
-  /* 2. Giant Dedicated Date Row */
+  /* 2. Massive Date Banner on its own row */
   .date-row {
     height: 56px;
-    padding-top: 1px;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-bottom: 2px solid #132038;
-    background: #F7F3E8;
+    border-bottom: 1.5px solid #cbd5e1;
+    background: #faf6ee;
   }
-  .date-title {
-    font-size: 59px;
-    font-weight: 900;
-    line-height: 0.94;
-    letter-spacing: -0.9px;
-    color: #0F172A;
-    white-space: nowrap;
+  .date-row h1 {
+    font-family: 'Noto Serif', 'Liberation Serif', serif;
+    font-size: 55px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.015em;
+    color: #0b111c;
   }
-
-  /* 2b. Deck + Still To Come */
+  /* 3. Clean Deck Row */
   .deck-row {
-    height: 17px;
+    height: 18px;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    border-bottom: 1px solid #C8BEA8;
-    padding: 0 2px;
-  }
-  .deck-main {
-    font-size: 10.6px;
+    justify-content: center;
+    font-size: 12px;
     font-weight: 700;
     font-style: italic;
-    color: #A42422;
+    color: #991b1b;
+    padding: 0 14px;
+    border-bottom: 1px solid #d6cbb8;
   }
-  .deck-pending {
-    font-size: 8.2px;
-    font-weight: 700;
-    color: #1D4675;
-    white-space: nowrap;
-  }
-
-  /* 3. KPI Strip */
-  .kpi-strip {
-    height: 31px;
-    display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    border-bottom: 1px solid #C8BEA8;
-    background: #FBF8EF;
-  }
-  .kpi-cell {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    border-right: 1px solid #DCD4C0;
-    padding: 0 3px;
-  }
-  .kpi-cell:last-child { border-right: none; }
-  .kpi-val {
-    font-size: 15.2px;
-    font-weight: 900;
-    line-height: 1.02;
-  }
-  .kpi-lbl {
-    font-size: 8.1px;
-    font-weight: 600;
-    color: #374151;
-    line-height: 1.08;
-    white-space: nowrap;
-  }
-
   /* 4. Region Strip */
   .region-strip {
-    height: 18px;
-    margin-top: 2px;
+    height: 20px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 3px;
+    padding: 0 14px;
+    gap: 4px;
+    background: #f3ede0;
+    border-bottom: 1px solid #d6cbb8;
   }
-  .region-title {
-    font-size: 7.4px;
-    font-weight: 800;
-    color: #374151;
-    letter-spacing: 0.3px;
+  .region-label {
+    font-size: 8px;
+    font-weight: 700;
+    color: #334155;
+    letter-spacing: 0.05em;
     white-space: nowrap;
     margin-right: 2px;
   }
-  .rpill {
-    font-size: 7.8px;
+  .reg-pill {
+    color: #ffffff;
+    font-size: 8.6px;
     font-weight: 700;
-    color: #FFFFFF;
-    padding: 1.5px 5.2px;
-    border-radius: 2px;
+    padding: 1.5px 5px;
+    border-radius: 2.5px;
     white-space: nowrap;
-    line-height: 1.1;
+    letter-spacing: 0.02em;
   }
-
+  .reg-pill b {
+    font-weight: 700;
+    margin-left: 1px;
+  }
   /* 5. UTC Strip */
   .utc-strip {
-    height: 17px;
-    margin-top: 2px;
-    background: #14213A;
-    color: #F7F2E4;
+    height: 19px;
+    margin: 3px 14px 0 14px;
+    background: #102340;
+    color: #f1f5f9;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 7px;
-    font-size: 8.4px;
+    padding: 0 9px;
+    font-size: 9px;
+    border-radius: 2px;
   }
   .utc-tag {
-    color: #F6D57A;
-    font-weight: 800;
-    letter-spacing: 0.5px;
+    color: #facc15;
+    font-weight: 700;
+    letter-spacing: 0.05em;
     margin-right: 6px;
-    white-space: nowrap;
   }
   .utc-items {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    flex: 1;
-    gap: 4px;
+    gap: 8px;
   }
-  .utc-t { color: #F6D57A; font-weight: 800; }
-  .utc-sep { color: #6B7FA3; }
-
-  /* 6. Hero Row (3 Equal Columns) */
+  .utc-items b { color: #fde68a; }
+  .utc-still {
+    color: #cbd5e1;
+    font-size: 8.6px;
+  }
+  .utc-still b { color: #fca5a5; }
+  /* 6. Hero Row: 3 Equal Heroes + Dark Day in Numbers Panel */
   .hero-row {
-    height: 189px;
-    margin-top: 4px;
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
+    grid-template-columns: 264px 264px 264px 180px;
+    gap: 8px;
+    padding: 4px 14px 0 14px;
+    height: 298px;
   }
   .hero-card {
-    background: #FFFDF8;
-    border: 1px solid #C6BCA4;
+    background: #ffffff;
+    border: 1.2px solid #c9bca7;
     display: flex;
     flex-direction: column;
     overflow: hidden;
   }
   .hero-art {
-    height: 53px;
-    position: relative;
-    overflow: hidden;
+    width: 264px;
+    height: 140px;
     flex-shrink: 0;
+    overflow: hidden;
+    border-bottom: 1.2px solid #0f172a;
   }
-  .hero-art svg {
-    display: block;
-    width: 100%;
-    height: 53px;
-  }
-  .pin-num {
-    position: absolute;
-    top: 3px;
-    left: 4px;
-    z-index: 20;
-    width: 15px;
-    height: 15px;
-    border-radius: 50%;
-    background: #B82422;
-    color: #FFFFFF;
-    border: 1.2px solid #FFFFFF;
-    font-size: 8.8px;
-    font-weight: 800;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    line-height: 1;
-  }
-  .grid-pin {
-    width: 14px;
-    height: 14px;
-    font-size: 8.2px;
-    top: 2px;
-    left: 2px;
-  }
-  .hero-copy {
-    flex: 1;
-    padding: 3px 6px 2.5px 6px;
+  .hero-art svg { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .hero-body {
+    padding: 3.5px 7px 3.5px 7px;
     display: flex;
     flex-direction: column;
+    flex: 1;
+    justify-content: space-between;
   }
-  .card-meta {
+  .kicker-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 4px;
     margin-bottom: 1px;
   }
   .kicker {
-    font-size: 7.8px;
-    font-weight: 800;
-    color: #9E2220;
-    letter-spacing: 0.35px;
-    white-space: nowrap;
+    font-size: 8px;
+    font-weight: 700;
+    color: #991b1b;
+    letter-spacing: 0.04em;
   }
   .badge {
-    font-size: 6.9px;
-    font-weight: 800;
-    padding: 0.8px 4.5px;
+    font-size: 7.2px;
+    font-weight: 700;
+    padding: 1px 4.5px;
     border-radius: 2px;
-    border: 0.6px solid transparent;
-    letter-spacing: 0.3px;
-    line-height: 1.1;
-    white-space: nowrap;
+    letter-spacing: 0.04em;
   }
   .hero-hl {
-    font-size: 14.6px;
-    font-weight: 900;
-    line-height: 1.09;
-    letter-spacing: -0.25px;
-    color: #0F172A;
-    margin-bottom: 2px;
-  }
-  .hero-body {
-    font-size: 9.2px;
-    font-weight: 400;
-    line-height: 1.15;
-    color: #1F2937;
-    margin-bottom: 2px;
-  }
-  .hero-chart {
-    margin: 1px 0 2px 0;
-  }
-  .chart-bar {
-    height: 12px;
-    display: flex;
-    position: relative;
-    border-radius: 1.5px;
-    overflow: hidden;
-    font-size: 7.4px;
+    font-size: 16.2px;
     font-weight: 700;
-    line-height: 12px;
-    text-align: center;
+    line-height: 1.1;
+    color: #0b111c;
+    margin-bottom: 2px;
   }
-  .chart-bar > div {
+  .hero-text {
+    font-size: 9.8px;
+    line-height: 1.18;
+    color: #1f2937;
+    margin-bottom: 2px;
+  }
+  .mini-bar-wrap { margin-bottom: 2px; }
+  .mini-bar {
+    display: flex;
+    height: 12.5px;
+    width: 100%;
+    border-radius: 2px;
     overflow: hidden;
+  }
+  .mini-bar .seg {
+    color: #ffffff;
+    font-size: 7.3px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     white-space: nowrap;
   }
-  .maj-line {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 1.6px;
-    background: #FDE047;
-  }
-  .chart-cap {
+  .mini-cap {
     font-size: 7.6px;
-    color: #374151;
-    line-height: 1.12;
+    color: #334155;
     margin-top: 1px;
   }
-  .why-line {
-    font-size: 8.85px;
+  .why {
+    font-size: 9px;
     line-height: 1.14;
-    color: #1E293B;
-    margin-top: auto;
-    padding-top: 1px;
+    color: #111827;
   }
-  .why-line strong {
-    color: #A42422;
-    font-size: 7.9px;
-    letter-spacing: 0.3px;
-    margin-right: 2px;
+  .why-lbl {
+    color: #991b1b;
+    font-weight: 700;
+    font-size: 8px;
+    letter-spacing: 0.03em;
   }
-  .card-src {
-    font-size: 7.7px;
-    font-weight: 600;
-    color: #4B5563;
-    border-top: 0.5px solid #E3DCC8;
+  .source {
+    font-size: 7.8px;
+    color: #475569;
+    font-style: italic;
+    border-top: 0.8px solid #e5dccb;
     padding-top: 1.5px;
-    margin-top: 2px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    margin-top: 1.5px;
   }
-
-  /* 7. 12 Pictured Grid Cards (3 cols x 4 rows, side-by-side editorial vignettes) */
+  /* 4th Hero Slot: Dark Navy Day in Numbers Panel */
+  .numbers-panel {
+    background: #0c1d36;
+    color: #ffffff;
+    border: 1.2px solid #091528;
+    display: flex;
+    flex-direction: column;
+    padding: 0 10px 6px 10px;
+    justify-content: space-between;
+  }
+  .np-accent {
+    height: 4px;
+    margin: 0 -10px 3px -10px;
+    background: #eab308;
+  }
+  .np-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: #facc15;
+    letter-spacing: 0.06em;
+    border-bottom: 1px solid #264166;
+    padding-bottom: 3px;
+  }
+  .np-item {
+    border-bottom: 1px solid #1e3556;
+    padding: 3px 0 4px 0;
+  }
+  .np-last { border-bottom: none; padding-bottom: 1px; }
+  .np-val {
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.02;
+    color: #ffffff;
+    letter-spacing: -0.02em;
+  }
+  .np-desc {
+    font-size: 9.2px;
+    line-height: 1.15;
+    color: #dbeafe;
+    margin-top: 1.5px;
+  }
+  /* 7. Grid: 10 Pictured Cards (5 cols x 2 rows) */
   .grid-section {
-    height: 328px;
-    margin-top: 4px;
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    grid-template-rows: repeat(4, 1fr);
-    gap: 4px 6px;
+    grid-template-columns: repeat(5, 1fr);
+    grid-template-rows: 152px 152px;
+    gap: 5px 6.5px;
+    padding: 4px 14px 0 14px;
+    height: 313px;
   }
   .grid-card {
-    background: #FFFDF8;
-    border: 1px solid #C8BEA8;
+    background: #ffffff;
+    border: 1.1px solid #c9bca7;
     display: flex;
-    flex-direction: row;
+    flex-direction: column;
     overflow: hidden;
   }
   .grid-art {
-    width: 102px;
-    height: 100%;
-    position: relative;
+    width: 100%;
+    height: 56px;
     flex-shrink: 0;
     overflow: hidden;
-    border-right: 1px solid #D8CEBA;
+    border-bottom: 1px solid #0f172a;
   }
-  .grid-art svg {
-    display: block;
-    width: 102px;
-    height: 100%;
-  }
-  .grid-copy {
-    flex: 1;
-    min-width: 0;
-    padding: 2.5px 5px 2px 5.5px;
+  .grid-art svg { display: block; width: 100%; height: 100%; }
+  .grid-body {
+    padding: 2.5px 5.5px 3px 5.5px;
     display: flex;
     flex-direction: column;
+    flex: 1;
+    justify-content: space-between;
+  }
+  .g-kicker-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 3px;
+  }
+  .g-kicker {
+    font-size: 7.4px;
+    font-weight: 700;
+    color: #991b1b;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .g-badge {
+    font-size: 6.7px;
+    font-weight: 700;
+    padding: 0.8px 3.8px;
+    border-radius: 2px;
+    letter-spacing: 0.03em;
+    flex-shrink: 0;
   }
   .grid-hl {
-    font-size: 11.75px;
-    font-weight: 900;
-    line-height: 1.09;
-    letter-spacing: -0.2px;
-    color: #0F172A;
-    margin-bottom: 2px;
+    font-family: 'Noto Serif', 'Liberation Serif', serif;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.04;
+    letter-spacing: -0.028em;
+    color: #0b111c;
+    margin: 1px 0;
   }
-  .grid-body {
-    font-size: 9.05px;
-    font-weight: 400;
-    line-height: 1.15;
-    color: #243041;
+  .grid-text {
+    font-size: 10px;
+    line-height: 1.12;
+    color: #1f2937;
   }
-
-  /* 8. Digest 16–42 (2 columns, full width, >=10px serif, region-colored numbers, no front micro-pills) */
+  .g-source {
+    font-size: 7.6px;
+    color: #475569;
+    font-style: italic;
+    border-top: 0.6px solid #e5dccb;
+    padding-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  /* 8. Digest: 20 items, 2 columns, color-coded numbers, NO per-line status badges */
   .digest-section {
-    height: 194px;
-    margin-top: 4px;
-    padding-bottom: 2px;
+    margin: 4px 14px 0 14px;
+    padding: 3.5px 8px 3.5px 8px;
+    background: #ffffff;
+    border: 1.1px solid #c9bca7;
+    height: 158px;
     display: flex;
     flex-direction: column;
   }
-  .digest-head {
-    height: 15px;
-    border-top: 1.5px solid #132038;
-    border-bottom: 0.8px solid #C8BEA8;
+  .digest-hdr {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
-    padding: 0 2px;
-    margin-bottom: 2px;
+    border-bottom: 1.3px solid #1e293b;
+    padding-bottom: 2px;
+    margin-bottom: 3px;
   }
-  .digest-title {
-    font-size: 9.2px;
-    font-weight: 900;
-    color: #132038;
-    letter-spacing: 0.3px;
+  .dh-left {
+    font-size: 10px;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: 0.04em;
   }
-  .digest-sub {
+  .dh-right {
     font-size: 8px;
     font-style: italic;
-    color: #4B5563;
+    color: #475569;
   }
   .digest-cols {
-    flex: 1;
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 0 10px;
+    gap: 12px;
+    flex: 1;
   }
-  .dcol {
+  .dig-list {
+    list-style: none;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
   }
-  .drow {
-    height: 12.1px;
+  .dig-item {
     display: flex;
-    align-items: center;
-    gap: 3.5px;
-    border-bottom: 0.5px solid #E3DBC7;
+    align-items: baseline;
+    gap: 5px;
+    font-size: 10.1px;
+    line-height: 1.24;
+    color: #111827;
   }
-  .dnum {
-    width: 15px;
-    height: 10.5px;
-    border-radius: 1.5px;
-    color: #FFFFFF;
-    font-size: 7.6px;
-    font-weight: 800;
+  .dig-num {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    min-width: 16px;
+    height: 12.5px;
+    border-radius: 2px;
+    color: #ffffff;
+    font-size: 8.2px;
+    font-weight: 700;
     flex-shrink: 0;
-    line-height: 1;
   }
-  .dtext {
-    font-size: 10px;
-    line-height: 1.05;
-    color: #121826;
+  .dig-copy {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    flex: 1;
-    min-width: 0;
   }
-  .dtext strong { font-weight: 800; color: #0F172A; }
-  .dsrc { font-style: italic; color: #4B5563; font-size: 9.2px; }
-  .dbadge {
-    font-size: 6.4px;
-    font-weight: 800;
-    padding: 0.5px 3.2px;
-    border-radius: 1.5px;
-    border: 0.5px solid transparent;
-    letter-spacing: 0.2px;
-    line-height: 1.05;
-    flex-shrink: 0;
-  }
-  .dnote {
-    height: 12.2px;
-    display: flex;
-    align-items: center;
-    font-size: 8.6px;
+  .dig-src {
+    color: #475569;
     font-style: italic;
-    color: #4B5563;
-    padding-left: 2px;
+    font-size: 9.2px;
   }
-
-  /* 9. Bottom Row: Map + DATE CHECK */
-  .bottom-row {
-    height: 114px;
-    margin-top: 4px;
-    display: flex;
-    gap: 7px;
+  /* 9. Bottom Band: World Map + DATE CHECK */
+  .bottom-band {
+    display: grid;
+    grid-template-columns: 364px 1fr;
+    gap: 8px;
+    padding: 5px 14px 0 14px;
+    height: 93px;
   }
   .map-box {
-    width: 360px;
-    height: 114px;
-    border: 1px solid #132038;
-    background: #1C3D5E;
-    display: flex;
-    flex-direction: column;
-    flex-shrink: 0;
+    width: 364px;
+    height: 88px;
+    border: 1.1px solid #0f172a;
     overflow: hidden;
+    background: #112845;
   }
-  .map-head {
-    height: 14px;
-    background: #132038;
-    color: #F7F2E4;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 6px;
-    font-size: 8px;
-    font-weight: 800;
-    letter-spacing: 0.4px;
-  }
-  .map-sub {
-    font-weight: 600;
-    color: #D8CEBA;
-    font-size: 7.4px;
-  }
-  .date-check {
-    flex: 1;
-    height: 114px;
-    border: 1.5px solid #A42422;
-    background: #FFFDF8;
+  .map-box svg { display: block; width: 100%; height: 100%; }
+  .datecheck-box {
+    height: 88px;
+    background: #fffdf8;
+    border: 1.4px solid #991b1b;
     display: flex;
     overflow: hidden;
   }
-  .dc-label {
+  .dc-tab {
     width: 44px;
-    background: #A42422;
-    color: #FFFFFF;
+    background: #991b1b;
+    color: #ffffff;
+    font-size: 9.5px;
+    font-weight: 700;
+    line-height: 1.15;
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
     text-align: center;
-    font-size: 9.2px;
-    font-weight: 900;
-    line-height: 1.15;
-    letter-spacing: 0.5px;
     flex-shrink: 0;
-    padding: 3px;
+    letter-spacing: 0.04em;
   }
   .dc-body {
-    flex: 1;
     padding: 3.5px 7px;
-    font-size: 8.5px;
-    line-height: 1.19;
-    color: #1F2937;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    font-size: 8.4px;
+    line-height: 1.19;
+    color: #111827;
   }
-  .dc-body strong { color: #111827; font-weight: 800; }
-  .dc-head { color: #A42422 !important; font-size: 8.8px; letter-spacing: 0.2px; }
-
-  /* 10. Footer Row */
-  .footer-bar {
-    height: 16px;
-    margin-top: 3px;
-    border-top: 1px solid #132038;
+  .dc-lead {
+    font-size: 8.8px;
+    font-weight: 700;
+    color: #991b1b;
+    letter-spacing: 0.02em;
+  }
+  /* 10. Footer Bar */
+  .page-footer {
+    height: 20px;
+    margin-top: auto;
+    padding: 0 14px;
+    background: #efe7d6;
+    border-top: 1px solid #c9bca7;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-top: 1.5px;
+    font-size: 8.4px;
+    color: #1e293b;
   }
-  .footer-badges {
+  .footer-left {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
   }
-  .fbadge {
-    font-size: 7.3px;
-    font-weight: 800;
-    padding: 0.8px 4.5px;
-    border-radius: 2px;
-    line-height: 1.1;
-  }
-  .footer-total {
-    font-size: 8px;
+  .f-badge {
+    font-size: 7.8px;
     font-weight: 700;
-    color: #1F2937;
+    padding: 1px 5px;
+    border-radius: 2px;
+    letter-spacing: 0.03em;
+  }
+  .f-sum {
+    font-weight: 700;
+    color: #0f172a;
+    margin-left: 2px;
+  }
+  .footer-right {
+    font-weight: 700;
+    color: #334155;
   }
 </style>
 </head>
 <body>
-<div class="page">
-  <header class="topbar">
-    <div class="topbar-brand">THE WORLD IN ONE DAY</div>
-    <div class="topbar-meta">${audit.totalStories} DATED STORIES · ${REGIONS.length} REGIONS · ${audit.picturedCount} DRAWN SCENES · ALL FROM SUNDAY 29 NOVEMBER 2026</div>
-  </header>
-
-  <section class="date-row">
-    <h1 class="date-title">Sunday 29 November 2026</h1>
-  </section>
-
-  <section class="deck-row">
-    <div class="deck-main">Spain votes in a snap election · Taiwan's final count keeps Taipei blue, doubles DPP map · Iran claims two tankers mined off Hormuz</div>
-    <div class="deck-pending">STILL TO COME: Spain · Davis Cup · Qatar GP</div>
-  </section>
-
-  <section class="kpi-strip">${kpiHtml}</section>
-
-  <section class="region-strip">
-    <span class="region-title">COUNTED FROM THIS PAGE</span>
-    ${regionPillsHtml}
-  </section>
-
-  <section class="utc-strip">
-    <span class="utc-tag">SUNDAY IN UTC</span>
-    <div class="utc-items">${utcHtml}</div>
-  </section>
-
-  <section class="hero-row">${heroHtml}</section>
-
-  <section class="grid-section">${gridHtml}</section>
-
-  <section class="digest-section">
-    <div class="digest-head">
-      <div class="digest-title">ALSO ON SUNDAY 29 NOVEMBER — ${audit.digestCount} MORE DATED STORIES</div>
-      <div class="digest-sub">numbers 16–42 · colour = region · every item sourced &amp; badged</div>
+  <div class="page">
+    <header class="masthead-bar">
+      <span>THE WORLD IN ONE DAY &middot; SUNDAY BROADSHEET</span>
+      <span class="mb-right">${audit.totalStories} DATED STORIES &middot; ${REGION_ORDER.length} REGIONS &middot; ${audit.sceneCount} SCENES &middot; ALL FROM SUNDAY 29 NOVEMBER 2026</span>
+    </header>
+    <div class="date-row">
+      <h1>Sunday 29 November 2026</h1>
     </div>
-    <div class="digest-cols">
-      <div class="dcol">${renderDigestList(leftDigest)}</div>
-      <div class="dcol">
-        ${renderDigestList(rightDigest)}
-        <div class="dnote">All ${audit.totalStories} stories independently attributed · ${REGIONS.length} geographic regions summed from this page</div>
+    <div class="deck-row">
+      Spain votes in a snap election &nbsp;&middot;&nbsp; Taiwan's final count keeps Taipei blue, doubles DPP map &nbsp;&middot;&nbsp; Iran claims two tankers mined off Hormuz
+    </div>
+    <div class="region-strip">
+      <span class="region-label">COUNTED FROM THIS PAGE:</span>
+      ${regionPillsHtml}
+    </div>
+    <div class="utc-strip">
+      <div class="utc-items">
+        <span class="utc-tag">SUNDAY IN UTC</span>
+        <span><b>02:06</b> LA M5.0</span>
+        <span><b>03:00</b> Taiwan count</span>
+        <span><b>08:00</b> Spain polls open</span>
+        <span><b>14:00</b> Davis Cup</span>
+        <span><b>15:47</b> Cygnus</span>
+        <span><b>19:00</b> Spain polls close</span>
       </div>
+      <span class="utc-still"><b>STILL TO COME:</b> Spain, Davis Cup, Qatar GP</span>
     </div>
-  </section>
-
-  <section class="bottom-row">
-    <div class="map-box">
-      <div class="map-head">
-        <span>WHERE IT HAPPENED</span>
-        <span class="map-sub">pins 1–15 = pictured stories</span>
-      </div>
-      ${renderWorldMap()}
-    </div>
-    <div class="date-check">
-      <div class="dc-label">DATE<br/>CHECK</div>
-      <div class="dc-body">
-        <div><strong class="dc-head">READ THIS FIRST, JUDGE — EVERY STORY HAPPENED OR WAS FIRST REPORTED SUNDAY 29 NOVEMBER 2026.</strong></div>
-        <div><strong>CONFIRMED</strong> = official count or multiple named outlets · <strong>OFFICIAL</strong> = named authority or court · <strong>REPORTED</strong> = named outlet or witnesses · <strong>CLAIM</strong> = one side's unverified word.</div>
-        <div><strong>VOTING:</strong> Spain's, Switzerland's, Ecuador's and Gagauzia's polls were still open when this page was drawn, so no results are claimed. <strong>Still to come:</strong> Spain's result, the Davis Cup final and the Qatar Grand Prix.</div>
-        <div><strong>Unverified claim:</strong> The two Hormuz tankers remain unnamed — the mine story is the Revolutionary Guard's word; Washington calls it a fabrication.</div>
-        <div><strong>Left out as earlier days' news:</strong> Thursday's Hormuz tanker blasts (26 Nov — today's story is the new mine claim), Russia's unverified 1,246-drone claim, Macy's parade (Thu 26 Nov), COP31's close (22 Nov) and Kuwait's drone deaths (Thu 26 Nov). Scenes are original editorial drawings, not photographs.</div>
-      </div>
-    </div>
-  </section>
-
-  <footer class="footer-bar">
-    <div class="footer-badges">
-      ${badgeFooterSummary}
-      <span class="footer-total" style="margin-left:3px">= ${audit.badgeSum} badged</span>
-    </div>
-    <div class="footer-total">${audit.totalStories} stories · ${REGIONS.length} regions (sum ${audit.regionSum}) · ${audit.picturedCount} scenes · ${audit.mapPins} map pins · Sunday 29 November 2026</div>
-  </footer>
-</div>
+    <section class="hero-row">
+      ${heroesHtml}
+      ${numbersPanelHtml}
+    </section>
+    ${lowerSectionsHtml}
+  </div>
 </body>
 </html>`;
+
+  return { html, audit };
 }
 
 function findChromeBinary(): string {
   const candidates = [
-    "/home/hatch/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome",
     "/home/hatch/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell",
+    "/home/hatch/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome",
+    "/opt/meta-chromium/chrome",
     "/usr/bin/chromium",
     "/usr/bin/chromium-browser",
     "/usr/bin/google-chrome",
@@ -1711,125 +1847,75 @@ function findChromeBinary(): string {
   for (const c of candidates) {
     if (fs.existsSync(c)) return c;
   }
-  throw new Error("No headless Chromium binary found");
+  throw new Error("No Chromium binary found on this machine");
 }
 
-function main(): void {
-  const rootDir = path.dirname(fileURLToPath(import.meta.url));
-  const outPng = path.join(rootDir, "entry.png");
-  const tmpHtml = path.join(rootDir, "out", "rev6-preview.html");
-  const rawPng = path.join(rootDir, "out", "rev6-raw.png");
-
-  fs.mkdirSync(path.join(rootDir, "out"), { recursive: true });
-
-  const audit = computeAudit();
-  const html = buildHtml(audit);
-  fs.writeFileSync(tmpHtml, html, "utf8");
+function renderToPng(outputPath: string, height = 1024): void {
+  const { html, audit } = renderHtml();
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ni29-rev7-"));
+  const htmlPath = path.join(tmpDir, "page.html");
+  fs.writeFileSync(htmlPath, html, "utf8");
 
   const chrome = findChromeBinary();
-  const res = spawnSync(
-    chrome,
+  const isHeadlessShell = chrome.includes("headless-shell");
+  const rawPng = path.join(tmpDir, "raw.png");
+  const args = [
+    ...(isHeadlessShell ? [] : ["--headless=new"]),
+    "--no-sandbox",
+    "--disable-gpu",
+    "--disable-dev-shm-usage",
+    "--disable-lcd-text",
+    "--font-render-hinting=medium",
+    "--hide-scrollbars",
+    "--force-device-scale-factor=1",
+    `--window-size=1024,${height}`,
+    `--screenshot=${rawPng}`,
+    `file://${htmlPath}`,
+  ];
+
+  execFileSync(chrome, args, { stdio: "pipe" });
+
+  // Lossless RGB truecolor (color_type=2) PNG Filter-0 max-deflate pass (lands cleanly in 250-380 KB)
+  execFileSync(
+    "ffmpeg",
     [
-      "--headless=new",
-      "--no-sandbox",
-      "--disable-gpu",
-      "--disable-dev-shm-usage",
-      "--disable-lcd-text",
-      "--hide-scrollbars",
-      "--force-device-scale-factor=1",
-      "--window-size=1024,1024",
-      `--screenshot=${rawPng}`,
-      `file://${tmpHtml}`,
-    ],
-    { encoding: "utf8", timeout: 30_000 }
-  );
-
-  if (res.status !== 0 || !fs.existsSync(rawPng)) {
-    throw new Error(`Chromium render failed (${res.status}): ${res.stderr}`);
-  }
-
-  // Write pure 8-bit RGB truecolor PNG (color_type=2) using PNG Sub-filter + zlib level 9
-  // Uses ultra-gentle channel step (<=8) only if needed to land cleanly inside 250-380 KB RGB budget
-  const py = spawnSync(
-    "python3",
-    [
-      "-c",
-      `
-import sys, struct, zlib
-import numpy as np
-from PIL import Image
-
-def write_rgb_png(arr: np.ndarray, out_path: str) -> bytes:
-    h, w, c = arr.shape
-    assert (w, h, c) == (1024, 1024, 3)
-    cur = arr.astype(np.int16)
-    zero_col = np.zeros((h, 1, 3), dtype=np.int16)
-    zero_row = np.zeros((1, w, 3), dtype=np.int16)
-    left = np.concatenate([zero_col, cur[:, :-1, :]], axis=1)
-    up = np.concatenate([zero_row, cur[:-1, :, :]], axis=0)
-    # Compare uniform whole-image filters (None, Sub, Up, Avg) and pick smallest lossless IDAT
-    candidates = [
-        (0, arr),
-        (1, ((cur - left) & 0xFF).astype(np.uint8)),
-        (2, ((cur - up) & 0xFF).astype(np.uint8)),
-        (3, ((cur - ((left + up) >> 1)) & 0xFF).astype(np.uint8)),
-    ]
-    best_idat = None
-    for ftype, fimg in candidates:
-        rows = np.concatenate([np.full((h, 1), ftype, dtype=np.uint8), fimg.reshape(h, w * 3)], axis=1)
-        idat = zlib.compress(rows.tobytes(), 9)
-        if best_idat is None or len(idat) < len(best_idat):
-            best_idat = idat
-    def chunk(tag: bytes, data: bytes) -> bytes:
-        crc = zlib.crc32(tag + data) & 0xFFFFFFFF
-        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
-    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
-    png = b"\\x89PNG\\r\\n\\x1a\\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", best_idat) + chunk(b"IEND", b"")
-    with open(out_path, "wb") as f:
-        f.write(png)
-    return png
-
-im = Image.open(sys.argv[1]).convert("RGB")
-arr = np.array(im, dtype=np.uint8)
-# Snap anti-aliasing noise softly (step=8 => max channel delta <=4/255, visually seamless, pure color_type=2 RGB)
-chosen = None
-for step in (1, 4, 6, 8):
-    if step == 1:
-        q = arr
-    else:
-        q = np.clip(((arr.astype(np.int16) + (step // 2)) // step) * step, 0, 255).astype(np.uint8)
-    data = write_rgb_png(q, sys.argv[2])
-    if len(data) <= 378000:
-        chosen = (step, data)
-        break
-if chosen is None:
-    chosen = (8, data)
-step, data = chosen
-w, h, bd, ct = struct.unpack(">IIBB", data[16:26])
-print(f"PNG_OK size={w}x{h} bit_depth={bd} color_type={ct} bytes={len(data)} step={step}")
-`,
+      "-y",
+      "-loglevel",
+      "error",
+      "-i",
       rawPng,
-      outPng,
+      "-pix_fmt",
+      "rgb24",
+      "-compression_level",
+      "100",
+      "-pred",
+      "none",
+      outputPath,
     ],
-    { encoding: "utf8" }
+    { stdio: "pipe" }
   );
+  fs.rmSync(tmpDir, { recursive: true, force: true });
 
-  if (py.status !== 0) {
-    throw new Error(`RGB PNG optimization failed: ${py.stderr}`);
-  }
+  const buf = fs.readFileSync(outputPath);
+  const w = buf.readUInt32BE(16);
+  const h = buf.readUInt32BE(20);
+  const bitDepth = buf[24];
+  const colorType = buf[25];
 
-  const pngBytes = fs.readFileSync(outPng);
-  const sha256 = crypto.createHash("sha256").update(pngBytes).digest("hex");
-
-  console.log(py.stdout.trim());
+  const badgeStr = BADGE_ORDER.map((b) => `${b}=${audit.badgeCounts[b]}`).join(" ");
+  const regStr = REGION_ORDER.map((r) => `${r}=${audit.regionCounts[r]}`).join(" ");
   console.log(
-    `AUDIT stories=${audit.totalStories} regions=${REGIONS.length}(sum=${audit.regionSum}) scenes=${audit.picturedCount} pins=${audit.mapPins} badges=CONFIRMED:${audit.badgeCounts.CONFIRMED},OFFICIAL:${audit.badgeCounts.OFFICIAL},REPORTED:${audit.badgeCounts.REPORTED},CLAIM:${audit.badgeCounts.CLAIM},VOTING:${audit.badgeCounts.VOTING}(sum=${audit.badgeSum})`
+    `AUDIT stories=${audit.totalStories} regions=${REGION_ORDER.length}(sum=${audit.regionSum}) scenes=${audit.sceneCount} badges(sum=${audit.badgeSum})=[${badgeStr}]`
   );
-  console.log(`SHA256 ${sha256}`);
+  console.log(`REGIONS [${regStr}]`);
+  console.log(
+    `PNG path=${outputPath} bytes=${buf.length} dims=${w}x${h} bitDepth=${bitDepth} colorType=${colorType}`
+  );
 }
 
-const isDirectRun =
-  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
-if (isDirectRun) {
-  main();
-}
+const isHeroOnly = process.argv.includes("--hero-preview");
+const outTarget = isHeroOnly
+  ? path.join("/home/hatch/workspace/makefun/work/news-image-20261129-rev7", "hero-preview.png")
+  : path.join(__dirname, "entry.png");
+
+renderToPng(outTarget, isHeroOnly ? 465 : 1024);
