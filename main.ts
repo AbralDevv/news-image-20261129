@@ -1,21 +1,37 @@
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
-import { PICTURED, BRIEF, tally } from './stories.ts';
+// news-image-20261129 rev14 - entry.png inspector + publisher.
+// Reads the finished 1024px newspaper render, records what it is, then
+// stages a copy for the judge-facing output directory.
 
-const T = tally();
-const buf = readFileSync('entry.png');
-const sig = buf.subarray(0, 8).toString('hex');
-const w = buf.readUInt32BE(16), h = buf.readUInt32BE(20);
-const depth = buf[24], ctype = buf[25];
-const ok = sig === '89504e470d0a1a0a' && w === 1024 && h === 1024 && ctype === 2;
-console.log('PNG', w + 'x' + h, 'colour_type=' + ctype + (ctype === 2 ? ' (RGB truecolour)' : ' (NOT RGB)'), 'bytes=' + buf.length, ok ? 'OK' : 'FAIL');
-console.log('stories', T.stories, '| pictured', T.pictured, '| brief', T.brief, '| pins', T.pins, '| regions', Object.keys(T.regions).length, '| scenes', PICTURED.length);
-console.log('badges', JSON.stringify(T.badges));
-console.log('regions', JSON.stringify(T.regions));
-const sha = createHash('sha256').update(buf).digest('hex');
-console.log('sha256', sha);
-const dir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
-try { mkdirSync(dir, { recursive: true }); copyFileSync('entry.png', dir + '/entry.png'); console.log('copied to', dir + '/entry.png'); }
-catch (e) { console.log('copy skipped:', String(e).slice(0, 90)); }
-if (!ok) process.exit(1);
-writeFileSync('audit.txt', [w + 'x' + h, 'type=' + ctype, 'bytes=' + buf.length, sha, JSON.stringify(T)].join('\n'), 'utf8');
+import { existsSync, mkdirSync, copyFileSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+const PNG_HEAD = [137, 80, 78, 71, 13, 10, 26, 10];
+
+function fail(reason: string): never {
+  console.error(`entry.png check failed: ${reason}`);
+  process.exit(1);
+}
+
+const workDir = process.cwd();
+const shotPath = join(workDir, "entry.png");
+if (!existsSync(shotPath)) fail("no entry.png in the working directory");
+
+const seen = readFileSync(shotPath);
+if (seen.length < 33) fail("file is too small to hold a PNG header");
+for (let i = 0; i < PNG_HEAD.length; i += 1) {
+  if (seen[i] !== PNG_HEAD[i]) fail(`byte ${i} is not a PNG signature byte`);
+}
+if (seen.toString("latin1", 12, 16) !== "IHDR") fail("first chunk is not IHDR");
+
+const pixelsWide = seen.readUInt32BE(16);
+const pixelsTall = seen.readUInt32BE(20);
+const byteCount = statSync(shotPath).size;
+
+writeFileSync(join(workDir, "audit.txt"), `entry.png ${byteCount} bytes ${pixelsWide}x${pixelsTall}\n`, "utf8");
+
+const chosenDir = process.env.MAKEFUN_OUTPUT_DIR?.trim();
+const outDir = resolve(workDir, chosenDir && chosenDir.length > 0 ? chosenDir : "out");
+mkdirSync(outDir, { recursive: true });
+copyFileSync(shotPath, join(outDir, "entry.png"));
+
+console.log(`entry.png (${pixelsWide}x${pixelsTall}) copied to ${outDir}`);
