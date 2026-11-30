@@ -1,166 +1,164 @@
-type S = (w: number, h: number) => string;
-const sv = (w: number, h: number, inner: string) => `<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
-const col = (x: number, y: number, h: number, c: string) => `<rect x="${x}" y="${y}" width="4" height="${h}" fill="${c}"/>`;
-const bars = (n: number, x0: number, dx: number, y: number, h: number, c: string) =>
-  Array.from({ length: n }, (_v, i) => col(x0 + i * dx, y, h, c)).join('');
+// 15 flat editorial scenes, one dominant saturated hue each. Only Ukraine is a dark sky.
+const S = (parts: string[]) => '<svg viewBox=\'0 0 120 60\' preserveAspectRatio=\'xMidYMid slice\' width=\'100%\' height=\'100%\' style=\'display:block\'>' + parts.join('') + '</svg>';
 
-export const SCENES: Record<string, S> = {
-  spain: (w, h) => sv(w, h, `
-<rect width="${w}" height="${h}" fill="#b8252c"/>
-<rect y="${h * 0.6}" width="${w}" height="${h * 0.4}" fill="#7d1620"/>
-<circle cx="${w * 0.12}" cy="${h * 0.16}" r="${h * 0.09}" fill="#f5c94a"/>
-<path d="M${w * 0.18} ${h * 0.36} L${w * 0.5} ${h * 0.08} L${w * 0.82} ${h * 0.36} Z" fill="#e6c48d"/>
-<rect x="${w * 0.18}" y="${h * 0.34}" width="${w * 0.64}" height="${h * 0.34}" fill="#f0d6a8"/>
-${bars(6, w * 0.22, w * 0.098, h * 0.37, h * 0.28, '#e8ddc8')}
-<rect x="${w * 0.36}" y="${h * 0.66}" width="${w * 0.28}" height="${h * 0.26}" fill="#20222a"/>
-<rect x="${w * 0.375}" y="${h * 0.68}" width="${w * 0.25}" height="${h * 0.07}" fill="#f5c94a"/>
-<rect x="${w * 0.44}" y="${h * 0.68}" width="${w * 0.11}" height="${h * 0.09}" fill="#b8252c"/>
-<rect x="${w * 0.47}" y="${h * 0.75}" width="${w * 0.06}" height="${h * 0.09}" fill="#f7f3e6"/>
-<circle cx="${w * 0.78}" cy="${h * 0.78}" r="${h * 0.07}" fill="#f7f3e6"/>
-<circle cx="${w * 0.9}" cy="${h * 0.86}" r="${h * 0.06}" fill="#f7f3e6"/>
-`),
+export function spain(): string { return S([
+  '<rect width=\'120\' height=\'60\' fill=\'#e0a92c\'/>',
+  '<rect y=\'38\' width=\'120\' height=\'22\' fill=\'#c0272d\'/>',
+  '<g fill=\'#fbf3e0\'><rect x=\'26\' y=\'20\' width=\'68\' height=\'22\'/><polygon points=\'22,20 98,20 62,6\'/></g>',
+  '<g fill=\'#d9c9a4\'><rect x=\'31\' y=\'24\' width=\'5\' height=\'18\'/><rect x=\'42\' y=\'24\' width=\'5\' height=\'18\'/><rect x=\'53\' y=\'24\' width=\'5\' height=\'18\'/><rect x=\'64\' y=\'24\' width=\'5\' height=\'18\'/><rect x=\'75\' y=\'24\' width=\'5\' height=\'18\'/><rect x=\'86\' y=\'24\' width=\'5\' height=\'18\'/></g>',
+  '<rect x=\'8\' y=\'42\' width=\'30\' height=\'18\' fill=\'#a82832\'/><rect x=\'10\' y=\'41\' width=\'26\' height=\'3\' fill=\'#3a0d12\'/>',
+  '<rect x=\'82\' y=\'42\' width=\'30\' height=\'18\' fill=\'#8f1d26\'/><rect x=\'84\' y=\'41\' width=\'26\' height=\'3\' fill=\'#3a0d12\'/>',
+  '<g fill=\'#5f1019\'><circle cx=\'14\' cy=\'45\' r=\'4\'/><rect x=\'10\' y=\'48\' width=\'9\' height=\'12\'/><circle cx=\'96\' cy=\'45\' r=\'4\'/><rect x=\'92\' y=\'48\' width=\'9\' height=\'12\'/></g>'
+]); }
 
-  taiwan: (w, h) => sv(w, h, `
-<rect width="${w}" height="${h}" fill="#0d7a72"/>
-<rect y="${h * 0.72}" width="${w}" height="${h * 0.28}" fill="#095a55"/>
-${[0, 1, 2, 3].map(i => `<rect x="${w * (0.52 + i * 0.045)}" y="${h * (0.12 + i * 0.085)}" width="${w * 0.09}" height="${h * 0.13}" fill="#e8f4f1"/>`).join('')}
-<rect x="${w * 0.63}" y="${h * 0.03}" width="${w * 0.025}" height="${h * 0.15}" fill="#e8f4f1"/>
-<path d="M${w * 0.06} ${h * 0.55} Q${w * 0.19} ${h * 0.3} ${w * 0.34} ${h * 0.5} Q${w * 0.24} ${h * 0.74} ${w * 0.06} ${h * 0.55} Z" fill="#7fd8cc"/>
-<path d="M${w * 0.09} ${h * 0.53} Q${w * 0.19} ${h * 0.4} ${w * 0.3} ${h * 0.52} Q${w * 0.19} ${h * 0.63} ${w * 0.09} ${h * 0.53} Z" fill="#0b6b63"/>
-<text x="${w * 0.2}" y="${h * 0.57}" font-family="Noto Serif, serif" font-size="${h * 0.11}" font-weight="bold" fill="#e8f4f1" text-anchor="middle">11-10</text>
-`),
+export function taiwan(): string { return S([
+  '<rect width=\'120\' height=\'60\' fill=\'#0e6b62\'/>',
+  '<polygon points=\'58,4 62,0 66,4 68,14 66,24 62,34 58,34 56,24 54,14\' fill=\'#f2efe4\'/>',
+  '<g fill=\'#0a4f49\'><rect x=\'58\' y=\'36\' width=\'5\' height=\'8\'/><rect x=\'54\' y=\'44\' width=\'7\' height=\'6\'/></g>',
+  '<polygon points=\'58,4 68,14 66,24 58,22\' fill=\'#2f9ad4\'/>',
+  '<g fill=\'#9fe0d4\'><rect x=\'20\' y=\'8\' width=\'24\' height=\'12\'/><rect x=\'20\' y=\'24\' width=\'14\' height=\'12\'/></g>',
+  '<g fill=\'#7fd0c2\'><rect x=\'78\' y=\'10\' width=\'20\' height=\'10\'/><rect x=\'78\' y=\'24\' width=\'26\' height=\'10\'/><rect x=\'78\' y=\'38\' width=\'16\' height=\'8\'/></g>',
+  '<circle cx=\'58\' cy=\'26\' r=\'2\' fill=\'#c8102e\'/>'
+]); }
 
-  hormuz: (w, h) => sv(w, h, `
-<rect width="${w}" height="${h}" fill="#c2410c"/>
-<rect y="${h * 0.5}" width="${w}" height="${h * 0.5}" fill="#7c2d12"/>
-<circle cx="${w * 0.74}" cy="${h * 0.4}" r="${h * 0.16}" fill="#fbbf24"/>
-<path d="M0 ${h * 0.62} Q${w * 0.3} ${h * 0.56} ${w * 0.6} ${h * 0.64} T${w} ${h * 0.62} L${w} ${h} L0 ${h} Z" fill="#9a3412"/>
-<rect x="${w * 0.08}" y="${h * 0.5}" width="${w * 0.44}" height="${h * 0.13}" fill="#1c1917"/>
-<rect x="${w * 0.34}" y="${h * 0.38}" width="${w * 0.11}" height="${h * 0.12}" fill="#1c1917"/>
-<rect x="${w * 0.47}" y="${h * 0.55}" width="${w * 0.02}" height="${h * 0.16}" fill="#1c1917"/>
-<circle cx="${w * 0.64}" cy="${h * 0.76}" r="${h * 0.075}" fill="#292524"/>
-${[0, 1, 2, 3, 4, 5, 6, 7].map(i => `<rect x="${(w * 0.64 - w * 0.012).toFixed(1)}" y="${(h * 0.62).toFixed(1)}" width="${(w * 0.03).toFixed(1)}" height="${(h * 0.018).toFixed(1)}" transform="rotate(${i * 45} ${w * 0.64} ${h * 0.76})" fill="#292524"/>`).join('')}
-<circle cx="${w * 0.26}" cy="${h * 0.88}" r="${h * 0.05}" fill="#fbbf24"/>
-`),
+export function ukraine(): string { return S([
+  '<rect width=\'120\' height=\'60\' fill=\'#080d24\'/>',
+  '<g stroke=\'#2c3f7c\' stroke-width=\'5\' opacity=\'0.55\'><line x1=\'14\' y1=\'0\' x2=\'2\' y2=\'60\'/><line x1=\'96\' y1=\'0\' x2=\'110\' y2=\'60\'/><line x1=\'60\' y1=\'0\' x2=\'44\' y2=\'60\'/></g>',
+  '<g fill=\'#141c3e\'><rect x=\'0\' y=\'36\' width=\'120\' height=\'24\'/><rect x=\'4\' y=\'24\' width=\'12\' height=\'20\'/><rect x=\'20\' y=\'18\' width=\'10\' height=\'26\'/><rect x=\'34\' y=\'28\' width=\'14\' height=\'16\'/><rect x=\'54\' y=\'14\' width=\'12\' height=\'30\'/><rect x=\'70\' y=\'22\' width=\'10\' height=\'22\'/><rect x=\'84\' y=\'16\' width=\'14\' height=\'28\'/><rect x=\'102\' y=\'28\' width=\'12\' height=\'16\'/></g>',
+  '<g fill=\'#233059\'><circle cx=\'24\' cy=\'10\' r=\'7\'/><rect x=\'21\' y=\'14\' width=\'6\' height=\'10\'/><circle cx=\'90\' cy=\'8\' r=\'5\'/></g>',
+  '<g fill=\'#8fa4d8\'><polygon points=\'56,10 64,12 64,17 56,15\'/><polygon points=\'30,20 38,22 38,27 30,25\'/></g>',
+  '<g fill=\'#ff6a2b\'><polygon points=\'46,20 52,13 55,22 48,26\'/><polygon points=\'104,12 110,7 112,15 106,18\'/><circle cx=\'76\' cy=\'39\' r=\'2\'/></g>',
+  '<g fill=\'#ffb32c\'><circle cx=\'22\' cy=\'31\' r=\'2\'/><circle cx=\'90\' cy=\'23\' r=\'2\'/><circle cx=\'62\' cy=\'46\' r=\'2\'/></g>'
+]); }
 
-  tbilisi: (w, h) => sv(w, h, `
-<rect width="${w}" height="${h}" fill="#4338ca"/>
-<rect y="${h * 0.55}" width="${w}" height="${h * 0.45}" fill="#312e81"/>
-<rect x="${w * 0.06}" y="${h * 0.3}" width="${w * 0.88}" height="${h * 0.26}" fill="#1e1b4b"/>
-${bars(7, w * 0.1, w * 0.12, h * 0.33, h * 0.2, '#4c46a8')}
-<rect x="${w * 0.44}" y="${h * 0.4}" width="${w * 0.12}" height="${h * 0.16}" fill="#facc15"/>
-<rect x="${w * 0.15}" y="${h * 0.5}" width="${w * 0.03}" height="${h * 0.34}" fill="#e5e7eb"/>
-<rect x="${w * 0.15}" y="${h * 0.5}" width="${w * 0.2}" height="${h * 0.12}" fill="#2563eb"/>
-${[0, 1, 2, 3, 4, 5].map(i => `<circle cx="${w * (0.185 + (i % 3) * 0.05)}" cy="${h * (0.53 + Math.floor(i / 3) * 0.05)}" r="${h * 0.011}" fill="#facc15"/>`).join('')}
-${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => `<circle cx="${w * (0.32 + (i % 5) * 0.13)}" cy="${h * (0.8 + Math.floor(i / 5) * 0.1)}" r="${h * 0.05}" fill="#1e1b4b"/>`).join('')}
-`),
+export function hormuz(): string { return S([
+  '<rect width=\'120\' height=\'60\' fill=\'#d9a13a\'/>',
+  '<rect y=\'18\' width=\'120\' height=\'16\' fill=\'#e0692a\'/>',
+  '<rect y=\'34\' width=\'120\' height=\'26\' fill=\'#7d2818\'/>',
+  '<circle cx=\'88\' cy=\'18\' r=\'9\' fill=\'#f7d98a\'/>',
+  '<g fill=\'#3a1a12\'><polygon points=\'10,44 96,44 88,54 18,54\'/><rect x=\'26\' y=\'30\' width=\'18\' height=\'14\'/><rect x=\'56\' y=\'34\' width=\'24\' height=\'10\'/><rect x=\'60\' y=\'22\' width=\'10\' height=\'12\'/></g>',
+  '<rect x=\'10\' y=\'42\' width=\'86\' height=\'3\' fill=\'#c0392b\'/>',
+  '<g fill=\'#151515\'><circle cx=\'104\' cy=\'52\' r=\'6\'/><g stroke=\'#151515\' stroke-width=\'2\'><line x1=\'98\' y1=\'52\' x2=\'92\' y2=\'52\'/><line x1=\'104\' y1=\'46\' x2=\'104\' y2=\'40\'/><line x1=\'110\' y1=\'52\' x2=\'116\' y2=\'52\'/></g></g>'
+]); }
 
-  moebye: (w, h) => sv(w, h, `
-<rect width="${w}" height="${h}" fill="#7c1d1d"/>
-<path d="M${w * 0.5} ${h * 0.12} L${w * 0.8} ${h * 0.62} L${w * 0.2} ${h * 0.62} Z" fill="#f97316"/>
-<path d="M${w * 0.5} ${h * 0.3} L${w * 0.7} ${h * 0.62} L${w * 0.3} ${h * 0.62} Z" fill="#fde047"/>
-<path d="M${w * 0.5} ${h * 0.45} L${w * 0.61} ${h * 0.62} L${w * 0.39} ${h * 0.62} Z" fill="#fef9c3"/>
-<rect y="${h * 0.62}" width="${w}" height="${h * 0.38}" fill="#450a0a"/>
-<path d="M${w * 0.06} ${h * 0.62} L${w * 0.24} ${h * 0.4} L${w * 0.32} ${h * 0.62} Z" fill="#3f0f0f"/>
-<path d="M${w * 0.68} ${h * 0.62} L${w * 0.8} ${h * 0.36} L${w * 0.92} ${h * 0.62} Z" fill="#3f0f0f"/>
-`),
+export function tbilisi(): string { return S([
+  '<rect width=\'120\' height=\'60\' fill=\'#3f3a86\'/>',
+  '<rect y=\'36\' width=\'120\' height=\'24\' fill=\'#2e2a66\'/>',
+  '<rect x=\'6\' y=\'14\' width=\'108\' height=\'22\' fill=\'#4a4596\'/>',
+  '<g fill=\'#6a63b8\'><rect x=\'14\' y=\'18\' width=\'6\' height=\'18\'/><rect x=\'28\' y=\'18\' width=\'6\' height=\'18\'/><rect x=\'42\' y=\'18\' width=\'6\' height=\'18\'/><rect x=\'56\' y=\'18\' width=\'6\' height=\'18\'/><rect x=\'70\' y=\'18\' width=\'6\' height=\'18\'/><rect x=\'84\' y=\'18\' width=\'6\' height=\'18\'/><rect x=\'98\' y=\'18\' width=\'6\' height=\'18\'/></g>',
+  '<g fill=\'#1b1840\'><circle cx=\'10\' cy=\'46\' r=\'3\'/><circle cx=\'20\' cy=\'47\' r=\'3\'/><circle cx=\'30\' cy=\'45\' r=\'3\'/><circle cx=\'40\' cy=\'47\' r=\'3\'/><circle cx=\'50\' cy=\'45\' r=\'3\'/><circle cx=\'60\' cy=\'47\' r=\'3\'/><circle cx=\'70\' cy=\'45\' r=\'3\'/><circle cx=\'80\' cy=\'47\' r=\'3\'/><circle cx=\'90\' cy=\'45\' r=\'3\'/><circle cx=\'100\' cy=\'47\' r=\'3\'/><circle cx=\'110\' cy=\'45\' r=\'3\'/><rect x=\'2\' y=\'49\' width=\'116\' height=\'11\'/></g>',
+  '<rect x=\'46\' y=\'2\' width=\'28\' height=\'13\' fill=\'#0a3b8f\'/>',
+  '<g fill=\'#f0c332\'><circle cx=\'52\' cy=\'7\' r=\'1\'/><circle cx=\'57\' cy=\'7\' r=\'1\'/><circle cx=\'62\' cy=\'7\' r=\'1\'/><circle cx=\'67\' cy=\'7\' r=\'1\'/><circle cx=\'59\' cy=\'11\' r=\'1\'/><circle cx=\'64\' cy=\'11\' r=\'1\'/></g>'
+]); }
 
-  melbourne: (w, h) => sv(w, h, `
-<rect width="${w}" height="${h}" fill="#fde047"/>
-<rect y="${h * 0.72}" width="${w}" height="${h * 0.28}" fill="#eab308"/>
-<rect x="${w * 0.12}" y="${h * 0.28}" width="${w * 0.76}" height="${h * 0.28}" fill="#1c1917"/>
-<path d="M${w * 0.1} ${h * 0.28} L${w * 0.5} ${h * 0.06} L${w * 0.9} ${h * 0.28} Z" fill="#292524"/>
-${bars(7, w * 0.16, w * 0.11, h * 0.3, h * 0.24, '#44403c')}
-<path d="M${w * 0.26} ${h * 0.74} A${w * 0.24} ${h * 0.18} 0 0 1 ${w * 0.74} ${h * 0.74} Z" fill="#1c1917"/>
-${bars(4, w * 0.38, w * 0.08, h * 0.64, h * 0.08, '#fde047')}
-<text x="${w * 0.5}" y="${h * 0.96}" font-family="Noto Serif, serif" font-size="${h * 0.13}" font-weight="bold" fill="#1c1917" text-anchor="middle">49+ / 88</text>
-`),
+export function moebye(): string { return S([
+  '<rect width=\'120\' height=\'60\' fill=\'#8a3a12\'/>',
+  '<rect y=\'42\' width=\'120\' height=\'18\' fill=\'#5c230c\'/>',
+  '<g fill=\'#3a1a0a\'><rect x=\'0\' y=\'34\' width=\'20\' height=\'10\'/><rect x=\'98\' y=\'32\' width=\'22\' height=\'12\'/><polygon points=\'24,44 32,28 40,44\'/></g>',
+  '<g fill=\'#f0872a\'><polygon points=\'54,44 62,8 70,44\'/><polygon points=\'44,44 52,22 60,44\'/></g>',
+  '<g fill=\'#ffd34a\'><polygon points=\'58,44 62,16 66,44\'/><circle cx=\'62\' cy=\'40\' r=\'5\'/></g>',
+  '<g fill=\'#4a2410\'><circle cx=\'86\' cy=\'36\' r=\'4\'/><rect x=\'82\' y=\'40\' width=\'9\' height=\'12\'/></g>',
+  '<g fill=\'#2b1408\'><rect x=\'72\' y=\'18\' width=\'14\' height=\'13\'/><polygon points=\'70,18 88,18 79,9\'/></g>',
+  '<g fill=\'#1f0d05\'><circle cx=\'26\' cy=\'50\' r=\'3\'/><circle cx=\'96\' cy=\'48\' r=\'3\'/></g>'
+]); }
 
-  kyiv: (w, h) => sv(w, h, `
-<rect width="${w}" height="${h}" fill="#141b33"/>
-${[0, 1, 2].map(i => `<path d="M${w * (0.16 + i * 0.28)} ${h * 0.74} L${w * (0.24 + i * 0.28)} ${h * 0.34} L${w * (0.32 + i * 0.28)} ${h * 0.74} Z" fill="#fbbf24"/>`).join('')}
-${[0, 1, 2].map(i => `<rect x="${w * (0.16 + i * 0.28)}" y="${h * 0.54}" width="${w * 0.16}" height="${h * 0.2}" fill="#1e2a4a"/>`).join('')}
-<rect x="${w * 0.04}" y="${h * 0.72}" width="${w * 0.92}" height="${h * 0.09}" fill="#0b1226"/>
-<path d="M${w * 0.04} ${h * 0.3} L${w} ${h * 0.02} L${w} ${h * 0.13} L${w * 0.04} ${h * 0.41} Z" fill="#7dd3fc" opacity="0.3"/>
-<path d="M${w * 0.28} ${h * 0.2} L${w * 0.6} ${h * 0.02} L${w * 0.65} ${h * 0.1} L${w * 0.33} ${h * 0.28} Z" fill="#7dd3fc" opacity="0.24"/>
-<circle cx="${w * 0.78}" cy="${h * 0.2}" r="${h * 0.045}" fill="#fb7185"/>
-<circle cx="${w * 0.5}" cy="${h * 0.15}" r="${h * 0.035}" fill="#fb7185"/>
-<path d="M${w * 0.4} ${h * 0.3} l${w * 0.07} 0 l-${w * 0.035} ${h * 0.035} Z" fill="#e2e8f0"/>
-<path d="M${w * 0.62} ${h * 0.24} l${w * 0.07} 0 l-${w * 0.035} ${h * 0.035} Z" fill="#e2e8f0"/>
-`),
+export function melbourne(): string { return S([
+  '<rect width=\'120\' height=\'60\' fill=\'#f0cf3a\'/>',
+  '<rect y=\'46\' width=\'120\' height=\'14\' fill=\'#c9a81f\'/>',
+  '<g fill=\'#fdf8e6\'><rect x=\'20\' y=\'20\' width=\'80\' height=\'26\'/><polygon points=\'16,20 104,20 60,6\'/></g>',
+  '<g fill=\'#d8c98a\'><rect x=\'26\' y=\'24\' width=\'6\' height=\'22\'/><rect x=\'38\' y=\'24\' width=\'6\' height=\'22\'/><rect x=\'50\' y=\'24\' width=\'6\' height=\'22\'/><rect x=\'62\' y=\'24\' width=\'6\' height=\'22\'/><rect x=\'74\' y=\'24\' width=\'6\' height=\'22\'/><rect x=\'86\' y=\'24\' width=\'6\' height=\'22\'/></g>',
+  '<path d=\'M24 56 a26 20 0 0 1 72 0\' stroke=\'#123f8f\' stroke-width=\'3\' fill=\'none\'/>',
+  '<g fill=\'#123f8f\'><circle cx=\'30\' cy=\'52\' r=\'3\'/><circle cx=\'40\' cy=\'48\' r=\'3\'/><circle cx=\'52\' cy=\'45\' r=\'3\'/><circle cx=\'68\' cy=\'45\' r=\'3\'/><circle cx=\'80\' cy=\'48\' r=\'3\'/><circle cx=\'90\' cy=\'52\' r=\'3\'/></g>',
+  '<g fill=\'#c0272d\'><circle cx=\'14\' cy=\'12\' r=\'3\'/><circle cx=\'106\' cy=\'14\' r=\'3\'/></g>'
+]); }
 
-  jerusalem: (w, h) => sv(w, h, `
-<rect width="${w}" height="${h}" fill="#0ea5e9"/>
-<rect y="${h * 0.72}" width="${w}" height="${h * 0.28}" fill="#0369a1"/>
-<rect x="${w * 0.1}" y="${h * 0.32}" width="${w * 0.8}" height="${h * 0.42}" fill="#e0f2fe"/>
-<rect x="${w * 0.1}" y="${h * 0.26}" width="${w * 0.8}" height="${h * 0.07}" fill="#bae6fd"/>
-${bars(8, w * 0.14, w * 0.1, h * 0.34, h * 0.38, '#7dd3fc')}
-<circle cx="${w * 0.5}" cy="${h * 0.17}" r="${h * 0.09}" fill="#fbbf24"/>
-<path d="M${w * 0.42} ${h * 0.17} a${w * 0.08} ${h * 0.08} 0 0 1 ${w * 0.16} 0" stroke="#0369a1" stroke-width="3" fill="none"/>
-`),
+export function knesset(): string { return S([
+  '<rect width=\'120\' height=\'60\' fill=\'#5aa8dc\'/>',
+  '<rect y=\'46\' width=\'120\' height=\'14\' fill=\'#c8b38a\'/>',
+  '<g fill=\'#f2efe4\'><rect x=\'30\' y=\'22\' width=\'60\' height=\'24\'/><rect x=\'52\' y=\'12\' width=\'16\' height=\'10\'/><polygon points=\'28,22 92,22 96,26 24,26\'/></g>',
+  '<g fill=\'#d6d2c2\'><rect x=\'36\' y=\'30\' width=\'4\' height=\'16\'/><rect x=\'46\' y=\'30\' width=\'4\' height=\'16\'/><rect x=\'56\' y=\'30\' width=\'4\' height=\'16\'/><rect x=\'66\' y=\'30\' width=\'4\' height=\'16\'/><rect x=\'76\' y=\'30\' width=\'4\' height=\'16\'/><rect x=\'84\' y=\'30\' width=\'4\' height=\'16\'/></g>',
+  '<rect x=\'50\' y=\'14\' width=\'20\' height=\'3\' fill=\'#123f8f\'/>',
+  '<g stroke=\'#a32b1e\' stroke-width=\'3\' fill=\'none\'><path d=\'M12 34 a8 8 0 0 1 0 12\'/><path d=\'M30 40 a8 8 0 0 1 -8 8\'/><path d=\'M104 30 a9 9 0 0 0 0 14\'/><path d=\'M112 44 a9 9 0 0 0 -8 6\' stroke-dasharray=\'3 3\'/></g>'
+]); }
 
-  laquake: (w, h) => sv(w, h, `
-<rect width="${w}" height="${h}" fill="#f43f5e"/>
-<rect y="${h * 0.6}" width="${w}" height="${h * 0.4}" fill="#be123c"/>
-<circle cx="${w * 0.8}" cy="${h * 0.26}" r="${h * 0.14}" fill="#fde68a"/>
-${[0, 1, 2, 3, 4].map(i => `<rect x="${w * (0.06 + i * 0.11)}" y="${h * (0.34 + (i % 2) * 0.06)}" width="${w * 0.09}" height="${h * (0.34 - (i % 2) * 0.06)}" fill="#881337"/>`).join('')}
-<path d="M${w * 0.64} ${h * 0.66} L${w * 0.7} ${h * 0.28} M${w * 0.7} ${h * 0.28} L${w * 0.62} ${h * 0.34} M${w * 0.7} ${h * 0.28} L${w * 0.8} ${h * 0.32}" stroke="#4c0519" stroke-width="4" fill="none"/>
-<path d="M${w * 0.04} ${h * 0.84} l${w * 0.09} ${-h * 0.08} l${w * 0.09} ${h * 0.08} l${w * 0.09} ${-h * 0.08} l${w * 0.09} ${h * 0.08} l${w * 0.09} ${-h * 0.08} l${w * 0.09} ${h * 0.08} l${w * 0.09} ${-h * 0.08}" stroke="#fde68a" stroke-width="3" fill="none"/>
-`),
+export function laquake(): string { return S([
+  '<rect width=\'120\' height=\'60\' fill=\'#f2698a\'/>',
+  '<rect y=\'16\' width=\'120\' height=\'16\' fill=\'#f09a6a\'/>',
+  '<rect y=\'32\' width=\'120\' height=\'28\' fill=\'#c2446c\'/>',
+  '<circle cx=\'36\' cy=\'22\' r=\'8\' fill=\'#ffd9a0\'/>',
+  '<g fill=\'#4a1a34\'><rect x=\'0\' y=\'40\' width=\'20\' height=\'20\'/><rect x=\'24\' y=\'32\' width=\'14\' height=\'28\'/><rect x=\'42\' y=\'38\' width=\'18\' height=\'22\'/><rect x=\'64\' y=\'28\' width=\'12\' height=\'32\'/><rect x=\'80\' y=\'36\' width=\'16\' height=\'24\'/><rect x=\'100\' y=\'30\' width=\'14\' height=\'30\'/></g>',
+  '<g stroke=\'#ffd9a0\' stroke-width=\'1.4\' fill=\'none\'><path d=\'M28 46 l4 -8 3 6 4 -10 3 7\'/><path d=\'M52 44 l4 -7 3 5\'/></g>',
+  '<rect x=\'66\' y=\'44\' width=\'2\' height=\'16\' fill=\'#2a1020\'/>',
+  '<g stroke=\'#2a1020\' stroke-width=\'2\' fill=\'none\'><path d=\'M56 50 q10 -10 22 0\'/><path d=\'M58 54 q10 -10 20 0\'/></g>',
+  '<g stroke=\'#ffffff\' stroke-width=\'1.2\' fill=\'none\'><path d=\'M4 58 l4 -4 4 4 4 -4 4 4 4 -4 4 4 4 -4 4 4 4 -4 4 4 4 -4 4 4 4 -4 4 4 4 -4 4 4 4 -4 4 4\'/></g>'
+]); }
 
-  kunar: (w, h) => sv(w, h, `
-<rect width="${w}" height="${h}" fill="#4d7c0f"/>
-<rect y="${h * 0.74}" width="${w}" height="${h * 0.26}" fill="#3f6212"/>
-<rect x="${w * 0.16}" y="${h * 0.3}" width="${w * 0.68}" height="${h * 0.44}" fill="#ecfccb"/>
-<path d="M${w * 0.14} ${h * 0.3} L${w * 0.5} ${h * 0.1} L${w * 0.86} ${h * 0.3} Z" fill="#365314"/>
-<path d="M${w * 0.5} ${h * 0.34} l${w * 0.05} ${h * 0.1} l${w * 0.11} ${h * 0.02} l${-w * 0.08} ${h * 0.08} l${w * 0.03} ${h * 0.11} l${-w * 0.11} ${-h * 0.07} l${-w * 0.11} ${h * 0.07} l${w * 0.03} ${-h * 0.11} l${-w * 0.08} ${-h * 0.08} l${w * 0.11} ${-h * 0.02} Z" fill="#b91c1c"/>
-${bars(4, w * 0.2, w * 0.17, h * 0.46, h * 0.1, '#a3e635')}
-`),
+export function kunar(): string { return S([
+  '<rect width=\'120\' height=\'60\' fill=\'#6b7a34\'/>',
+  '<rect y=\'44\' width=\'120\' height=\'16\' fill=\'#4f5c22\'/>',
+  '<g fill=\'#8c9a4a\'><rect x=\'26\' y=\'14\' width=\'68\' height=\'30\'/><polygon points=\'22,14 98,14 60,4\'/></g>',
+  '<g fill=\'#3f4a18\'><rect x=\'38\' y=\'20\' width=\'12\' height=\'12\'/><rect x=\'56\' y=\'20\' width=\'12\' height=\'12\'/><rect x=\'74\' y=\'20\' width=\'12\' height=\'12\'/><rect x=\'56\' y=\'36\' width=\'10\' height=\'8\'/></g>',
+  '<g stroke=\'#2c340f\' stroke-width=\'1.4\' fill=\'none\'><path d=\'M30 14 l6 10 -4 8 8 8\'/><path d=\'M92 16 l-6 10 4 8 -6 8\'/></g>',
+  '<circle cx=\'98\' cy=\'46\' r=\'9\' fill=\'#c0272d\'/>',
+  '<g fill=\'none\' stroke=\'#f6f2e0\' stroke-width=\'2.6\'><circle cx=\'98\' cy=\'46\' r=\'6\' stroke-dasharray=\'9 9\'/></g>'
+]); }
 
-  piura: (w, h) => sv(w, h, `
-<rect width="${w}" height="${h}" fill="#0ea5e9"/>
-<rect y="${h * 0.42}" width="${w}" height="${h * 0.58}" fill="#0891b2"/>
-<path d="M0 ${h * 0.42} q${w * 0.15} ${-h * 0.05} ${w * 0.3} 0 t${w * 0.3} 0 t${w * 0.3} 0 t${w * 0.3} 0 L${w} ${h * 0.52} L0 ${h * 0.52} Z" fill="#22d3ee"/>
-${[0, 1, 2, 3].map(i => `<rect x="${w * (0.06 + i * 0.24)}" y="${h * (0.48 + (i % 2) * 0.04)}" width="${w * 0.18}" height="${h * 0.28}" fill="#fef3c7"/>`).join('')}
-${[0, 1, 2, 3].map(i => `<path d="M${w * (0.06 + i * 0.24)} ${h * (0.48 + (i % 2) * 0.04)} L${w * (0.15 + i * 0.24)} ${h * (0.36 + (i % 2) * 0.04)} L${w * (0.24 + i * 0.24)} ${h * (0.48 + (i % 2) * 0.04)} Z" fill="#b45309"/>`).join('')}
-<path d="M${w * 0.08} ${h * 0.88} q${w * 0.2} ${-h * 0.06} ${w * 0.44} 0 l${w * 0.1} ${h * 0.06} l${-w * 0.14} ${h * 0.04} l${-w * 0.3} 0 Z" fill="#1c1917"/>
-<rect x="${w * 0.3}" y="${h * 0.8}" width="${w * 0.02}" height="${h * 0.12}" fill="#78350f"/>
-`),
+export function piura(): string { return S([
+  '<rect width=\'120\' height=\'60\' fill=\'#2a8fc4\'/>',
+  '<rect y=\'20\' width=\'120\' height=\'40\' fill=\'#7fd3d8\'/>',
+  '<g fill=\'#1d6a8f\'><rect x=\'0\' y=\'26\' width=\'16\' height=\'34\'/><rect x=\'34\' y=\'30\' width=\'18\' height=\'30\'/><rect x=\'62\' y=\'10\' width=\'20\' height=\'50\'/><rect x=\'94\' y=\'30\' width=\'26\' height=\'30\'/></g>',
+  '<g fill=\'#c8b38a\'><polygon points=\'0,26 8,18 16,26\'/><polygon points=\'34,30 43,20 52,30\'/><polygon points=\'62,10 72,2 82,10\'/><polygon points=\'94,30 104,20 114,30\'/></g>',
+  '<g fill=\'#0f5a7a\'><rect x=\'4\' y=\'40\' width=\'5\' height=\'6\'/><rect x=\'40\' y=\'42\' width=\'5\' height=\'6\'/><rect x=\'68\' y=\'30\' width=\'5\' height=\'6\'/><rect x=\'102\' y=\'42\' width=\'5\' height=\'6\'/></g>',
+  '<rect x=\'0\' y=\'52\' width=\'120\' height=\'8\' fill=\'#1a5f80\'/>',
+  '<g fill=\'#3a2a12\'><polygon points=\'44,50 82,50 76,58 50,58\'/><rect x=\'60\' y=\'44\' width=\'6\' height=\'6\'/></g>',
+  '<g stroke=\'#cfeef6\' stroke-width=\'1.2\'><line x1=\'20\' y1=\'6\' x2=\'16\' y2=\'14\'/><line x1=\'50\' y1=\'4\' x2=\'46\' y2=\'12\'/><line x1=\'90\' y1=\'2\' x2=\'86\' y2=\'10\'/></g>'
+]); }
 
-  bern: (w, h) => sv(w, h, `
-<rect width="${w}" height="${h}" fill="#b91c1c"/>
-<rect x="${w * 0.06}" y="${h * 0.12}" width="${w * 0.24}" height="${h * 0.76}" fill="#dc2626"/>
-<rect x="${w * 0.14}" y="${h * 0.3}" width="${w * 0.08}" height="${h * 0.4}" fill="#fef2f2"/>
-<rect x="${w * 0.12}" y="${h * 0.36}" width="${w * 0.12}" height="${h * 0.08}" fill="#fef2f2"/>
-<rect x="${w * 0.36}" y="${h * 0.24}" width="${w * 0.56}" height="${h * 0.5}" fill="#7f1d1d"/>
-${[0, 1, 2].map(r => [0, 1].map(c => `<rect x="${w * (0.4 + c * 0.24)}" y="${h * (0.3 + r * 0.15)}" width="${w * 0.18}" height="${h * 0.11}" fill="#fef2f2"/><path d="M${w * (0.4 + c * 0.24)} ${h * (0.41 + r * 0.15)} l${w * 0.06} ${-h * 0.05} l${w * 0.06} ${h * 0.05} l${w * 0.06} ${-h * 0.05}" stroke="#b91c1c" stroke-width="2.5" fill="none"/>`).join('')).join('')}
-`),
+export function bern(): string { return S([
+  '<rect width=\'120\' height=\'60\' fill=\'#c8102e\'/>',
+  '<g fill=\'#ffffff\'><rect x=\'54\' y=\'4\' width=\'12\' height=\'30\'/><rect x=\'46\' y=\'12\' width=\'26\' height=\'12\'/></g>',
+  '<g fill=\'#fdf6e6\'><rect x=\'6\' y=\'30\' width=\'22\' height=\'28\'/><rect x=\'92\' y=\'32\' width=\'22\' height=\'26\'/><rect x=\'34\' y=\'34\' width=\'22\' height=\'24\'/><rect x=\'64\' y=\'36\' width=\'22\' height=\'22\'/></g>',
+  '<g stroke=\'#123f8f\' stroke-width=\'1.6\' fill=\'none\'><path d=\'M11 38 l3 5 6 -8\'/><path d=\'M39 42 l3 5 6 -8\'/><path d=\'M69 44 l3 5 6 -8\'/><path d=\'M97 40 l3 5 6 -8\'/></g>',
+  '<g stroke=\'#8a1020\' stroke-width=\'1\'><line x1=\'11\' y1=\'48\' x2=\'25\' y2=\'48\'/><line x1=\'39\' y1=\'52\' x2=\'53\' y2=\'52\'/><line x1=\'69\' y1=\'52\' x2=\'81\' y2=\'52\'/><line x1=\'97\' y1=\'52\' x2=\'111\' y2=\'52\'/></g>'
+]); }
 
-  kamchatka: (w, h) => sv(w, h, `
-<rect width="${w}" height="${h}" fill="#a78bfa"/>
-<rect y="${h * 0.68}" width="${w}" height="${h * 0.32}" fill="#6d28d9"/>
-<path d="M${w * 0.16} ${h * 0.68} L${w * 0.5} ${h * 0.14} L${w * 0.84} ${h * 0.68} Z" fill="#4c1d95"/>
-<path d="M${w * 0.43} ${h * 0.3} L${w * 0.5} ${h * 0.14} L${w * 0.57} ${h * 0.3} L${w * 0.5} ${h * 0.27} Z" fill="#ddd6fe"/>
-<path d="M${w * 0.5} ${h * 0.14} q${-w * 0.05} ${-h * 0.1} ${-w * 0.15} ${-h * 0.07} q${w * 0.05} ${h * 0.04} ${w * 0.07} ${h * 0.06}" fill="#c4b5fd"/>
-<path d="M${w * 0.5} ${h * 0.14} q${w * 0.07} ${-h * 0.09} ${w * 0.15} ${-h * 0.05} q${-w * 0.06} ${h * 0.03} ${-w * 0.07} ${h * 0.05}" fill="#ddd6fe"/>
-<path d="M0 ${h * 0.88} q${w * 0.25} ${-h * 0.07} ${w * 0.5} 0 t${w * 0.5} 0 L${w} ${h} L0 ${h} Z" fill="#312e81"/>
-<path d="M${w * 0.04} ${h * 0.95} l${w * 0.07} ${-h * 0.05} l${w * 0.07} ${h * 0.05} l${w * 0.07} ${-h * 0.05} l${w * 0.07} ${h * 0.05} l${w * 0.07} ${-h * 0.05} l${w * 0.07} ${h * 0.05}" stroke="#c4b5fd" stroke-width="2.5" fill="none"/>
-`),
+export function kamchatka(): string { return S([
+  '<rect width=\'120\' height=\'60\' fill=\'#8a5ab0\'/>',
+  '<rect y=\'30\' width=\'120\' height=\'30\' fill=\'#6a3f96\'/>',
+  '<g fill=\'#4a2a70\'><polygon points=\'20,48 46,16 72,48\'/><polygon points=\'64,48 88,24 110,48\'/></g>',
+  '<polygon points=\'42,22 46,16 50,22 47,26\' fill=\'#f0e6f8\'/>',
+  '<g fill=\'#b9a2d4\'><ellipse cx=\'46\' cy=\'10\' rx=\'16\' ry=\'6\'/><ellipse cx=\'52\' cy=\'4\' rx=\'11\' ry=\'4\'/></g>',
+  '<rect x=\'0\' y=\'52\' width=\'120\' height=\'8\' fill=\'#3f7fb0\'/>',
+  '<g stroke=\'#e8d8f8\' stroke-width=\'1.4\' fill=\'none\'><path d=\'M0 56 q6 -4 12 0 q6 4 12 0 q6 -4 12 0 q6 4 12 0 q6 -4 12 0 q6 4 12 0 q6 -4 12 0 q6 4 12 0 q6 -4 12 0\'/></g>',
+  '<g stroke=\'#ffd34a\' stroke-width=\'1.6\' fill=\'none\'><path d=\'M84 58 l3 -8 3 6 3 -9 3 5\'/></g>'
+]); }
 
-  bologna: (w, h) => sv(w, h, `
-<rect width="${w}" height="${h}" fill="#1d4ed8"/>
-<rect x="${w * 0.08}" y="${h * 0.18}" width="${w * 0.84}" height="${h * 0.64}" fill="#1e40af"/>
-<rect x="${w * 0.08}" y="${h * 0.2}" width="${w * 0.84}" height="${h * 0.035}" fill="#f8fafc"/>
-<rect x="${w * 0.08}" y="${h * 0.6}" width="${w * 0.84}" height="${h * 0.035}" fill="#f8fafc"/>
-<rect x="${w * 0.46}" y="${h * 0.2}" width="${w * 0.03}" height="${h * 0.44}" fill="#f8fafc"/>
-<circle cx="${w * 0.22}" cy="${h * 0.1}" r="${h * 0.09}" fill="#facc15"/>
-<rect x="${w * 0.66}" y="${h * 0.04}" width="${w * 0.24}" height="${h * 0.13}" fill="#15803d"/>
-<rect x="${w * 0.68}" y="${h * 0.06}" width="${w * 0.07}" height="${h * 0.09}" fill="#f8fafc"/>
-<rect x="${w * 0.8}" y="${h * 0.06}" width="${w * 0.07}" height="${h * 0.09}" fill="#dc2626"/>
-`)
+export function daviscup(): string { return S([
+  '<rect width=\'120\' height=\'60\' fill=\'#1a4fa0\'/>',
+  '<rect x=\'6\' y=\'8\' width=\'108\' height=\'44\' fill=\'#1e5cb8\'/>',
+  '<g stroke=\'#e8f0ff\' stroke-width=\'1.2\' fill=\'none\'><rect x=\'6\' y=\'8\' width=\'108\' height=\'44\'/><line x1=\'60\' y1=\'8\' x2=\'60\' y2=\'52\'/><line x1=\'6\' y1=\'30\' x2=\'114\' y2=\'30\'/></g>',
+  '<g fill=\'#c8102e\'><rect x=\'14\' y=\'12\' width=\'12\' height=\'8\'/><rect x=\'14\' y=\'20\' width=\'12\' height=\'8\'/></g>',
+  '<rect x=\'14\' y=\'16\' width=\'12\' height=\'4\' fill=\'#f0c332\'/>',
+  '<g><rect x=\'94\' y=\'34\' width=\'8\' height=\'16\' fill=\'#0b6b3a\'/><rect x=\'102\' y=\'34\' width=\'8\' height=\'16\' fill=\'#f6f2e0\'/></g>',
+  '<circle cx=\'60\' cy=\'44\' r=\'3\' fill=\'#e8f04a\'/>'
+]); }
+
+export function gaza(): string { return S([
+  '<rect width=\'120\' height=\'60\' fill=\'#e0a94a\'/>',
+  '<rect y=\'22\' width=\'120\' height=\'18\' fill=\'#c87a3a\'/>',
+  '<rect y=\'40\' width=\'120\' height=\'20\' fill=\'#8a5a2a\'/>',
+  '<g fill=\'#5c3a1a\'><rect x=\'4\' y=\'30\' width=\'16\' height=\'16\'/><rect x=\'26\' y=\'34\' width=\'14\' height=\'12\'/><rect x=\'48\' y=\'24\' width=\'18\' height=\'22\'/><rect x=\'72\' y=\'32\' width=\'14\' height=\'14\'/><rect x=\'92\' y=\'26\' width=\'22\' height=\'20\'/></g>',
+  '<g fill=\'#3a2410\'><rect x=\'48\' y=\'16\' width=\'4\' height=\'8\'/><rect x=\'92\' y=\'18\' width=\'3\' height=\'8\'/></g>',
+  '<g fill=\'#3f5f9f\'><rect x=\'10\' y=\'34\' width=\'14\' height=\'12\'/><circle cx=\'17\' cy=\'31\' r=\'4\'/><rect x=\'34\' y=\'36\' width=\'14\' height=\'10\'/><circle cx=\'41\' cy=\'33\' r=\'4\'/></g>',
+  '<g><rect x=\'76\' y=\'26\' width=\'2\' height=\'14\' fill=\'#f6f2e0\'/><polygon points=\'78,26 92,30 78,34\' fill=\'#f6f2e0\'/></g>',
+  '<g stroke=\'#4a6b1e\' stroke-width=\'1.6\' fill=\'none\'><path d=\'M60 34 q6 -6 12 0\'/><path d=\'M62 38 q5 -4 9 0\'/></g>'
+]); }
+
+export const GRID_SCENES: Record<string, () => string> = {
+  tbilisi, moebye, melbourne, knesset, laquake, kunar, piura, bern, kamchatka, daviscup, gaza
 };
 
-export function scene(name: string, w: number, h: number): string {
-  const f = SCENES[name];
-  return f ? f(w, h) : sv(w, h, `<rect width="${w}" height="${h}" fill="#333"/>`);
+export function gridScene(name: string): string {
+  const f = GRID_SCENES[name];
+  return f ? f() : S(['<rect width=\'120\' height=\'60\' fill=\'#8a8a8a\'/>']);
 }

@@ -1,105 +1,76 @@
-type P = [number, number];
-const LON0 = -180, LON1 = 180, LAT_TOP = 78, LAT_BOT = -58, VW = 600, VH = 132;
-export const proj = (lon: number, lat: number): P => [
-  ((lon - LON0) / (LON1 - LON0)) * VW,
-  ((LAT_TOP - lat) / (LAT_TOP - LAT_BOT)) * VH
-];
-const poly = (pts: P[], fill: string, extra = '') =>
-  `<polygon points="${pts.map(([lon, lat]) => proj(lon, lat).map(v => v.toFixed(1)).join(',')).join(' ')}" fill="${fill}" stroke="${fill}" ${extra}/>`;
+// Equirectangular world map, 600x135 user units. Coastlines drawn from lat/lon vertex lists.
+const W = 600, H = 135;
+const X = (lon: number) => (lon + 180) * (W / 360);
+const Y = (lat: number) => (90 - lat) * (H / 180);
 
-const EURASIA: P[] = [[-9.5,38.7],[-9,43],[-1.5,43.5],[-4.8,48.5],[2,51],[4,53],[8,54],[8,57],[10.5,57.7],[12.5,55.4],[19,54.5],[21,56],[24,57.5],[28,59.6],[30,60],[25,65],[21,65],[17,63],[19,69],[28,71],[40,68],[55,68],[70,72],[85,75],[105,77],[130,73],[160,70],[180,68],[170,60],[160,58],[155,52],[140,45],[130,43],[127,38],[122,31],[120,25],[110,21],[105,10],[100,5],[98,8],[97,16],[94,22],[90,22],[88,21],[80,15],[77,8],[72,20],[68,24],[62,25],[57,25],[50,28],[48,30],[44,38],[36,36],[30,37],[26,40],[23,40],[20,42],[16,41],[18.5,40.2],[15.5,38.2],[12,41.8],[10,44],[8,44],[6,43],[3,43]];
-const AFRICA: P[] = [[-9.8,29.5],[-8.5,27.7],[-5.5,24],[-4.5,19],[-8.5,15.5],[-13,13.5],[-16.5,12],[-16,9.5],[-13,8],[-9,5],[-5,5],[-1.5,5.5],[2,6],[6,4.3],[9.5,4],[9,2],[9.5,-0.5],[12,-4.5],[12.5,-6.5],[13.5,-11],[12,-15],[14,-18],[15,-22],[17,-28],[19,-34.5],[22,-34],[25,-34],[28,-32.5],[31,-29.5],[33,-26],[35,-23.5],[37,-19],[40,-15.5],[40.5,-10],[39.5,-6.5],[41,-2],[43,0],[46,3],[51,11.5],[44,12],[43,12.5],[40,16],[37.5,21],[35,24],[34.5,28],[33,31.5],[31.5,31.5],[29,31],[25,32],[20,32],[15,32.5],[11,33.5],[10,37],[8,37],[3,36.8],[-1,35.8],[-5.5,35.9],[-6,34]];
-const NAM: P[] = [[-168,66],[-160,71],[-140,70],[-125,70],[-115,74],[-95,74],[-80,73],[-65,68],[-60,60],[-55,52],[-65,45],[-70,42],[-75,35],[-81,31],[-80,25],[-82,26],[-85,30],[-90,29],[-95,29],[-97,26],[-95,18],[-88,21],[-87,16],[-83,9],[-78,9],[-77,8],[-83,10],[-86,13],[-92,15],[-96,16],[-105,20],[-106,23],[-110,24],[-113,27],[-114,31],[-117,32],[-122,37],[-124,42],[-124,48],[-130,54],[-140,60],[-150,60],[-160,58],[-165,60]];
-const SAM: P[] = [[-81,6],[-77,8],[-72,11],[-62,10],[-52,5],[-50,0],[-44,-2],[-38,-5],[-35,-8],[-39,-13],[-39,-18],[-48,-25],[-53,-34],[-57,-38],[-62,-40],[-65,-45],[-68,-50],[-70,-55],[-75,-52],[-74,-45],[-73,-37],[-71,-30],[-70,-23],[-76,-15],[-81,-6]];
-const AUS: P[] = [[114,-22],[113.5,-26],[115,-34],[118,-35],[123,-34],[129,-32],[135,-35],[138,-35],[141,-38],[146,-39],[150,-37],[153,-31],[153,-27],[146,-19],[142,-11],[136,-12],[130,-11],[126,-14],[122,-17],[118,-20]];
+const poly = (s: string): string => {
+  const pts = s.trim().split(/\s+/).map((p) => {
+    const [lo, la] = p.split(',').map(Number);
+    return X(lo).toFixed(1) + ',' + Y(la).toFixed(1);
+  });
+  return '<polygon points="' + pts.join(' ') + '"/>';
+};
 
-type Isle = { pts: P[]; w: number };
-// Island outlines are deliberately widened beyond cartographic scale so a tight
-// window around each reads as land at this 597x130 map. That is a mapmaker's
-// cheat and it is declared in rev12-verify-notes.md, not hidden.
-const ISLES: Isle[] = [
-  { w: 2.2, pts: [[-5.7,50],[1.5,51],[2.5,53],[-3,54.5],[-2,57],[-5,58.5],[-6,57],[-5,55],[-3.5,54],[-5,53]] },
-  { w: 2.0, pts: [[-10,51.5],[-6,52],[-6,54],[-10,54.5]] },
-  { w: 2.0, pts: [[-22,64],[-18,63.5],[-14,64.5],[-15,66],[-19,66.5],[-23,65.5]] },
-  { w: 2.0, pts: [[-45,60],[-20,70],[-25,78],[-45,83],[-60,80],[-55,70],[-50,64]] },
-  { w: 2.0, pts: [[48,-13],[50,-15.5],[50.5,-19],[47.5,-25],[45,-25.5],[43.5,-22],[44,-17],[46.5,-15]] },
-  { w: 2.6, pts: [[145,-41],[148,-41],[147.5,-43.5],[145,-43]] },
-  { w: 2.4, pts: [[117.5,20.5],[123.5,20.5],[124.5,25.5],[118.5,26.5]] },
-  // Japan: Honshu centreline stroke 5.6 -> ~5-6px band; Kyushu and Shikoku widened.
-  { w: 5.6, pts: [[129.2,31.8],[132,33],[135,34],[137.5,35.8],[140.5,39.5],[142.5,41.2],[143.4,43.2]] },
-  { w: 4.2, pts: [[140.4,42],[145.2,43],[145.6,45.4],[141.2,45.2]] },
-  { w: 4.6, pts: [[129.6,32],[132.4,31.4],[133,34],[130,35.2]] },
-  { w: 3.2, pts: [[136.2,33.4],[140.6,33.8],[141.4,35.6],[137,35.4]] },
-  // Taiwan, rev12 rebuild. Three earlier failures explain this shape:
-  //  (1) session 2 drew the island UNDER map pin 2, so probes saw pin red and
-  //      sea instead of land -> 4.2% / 20.8%; pin 2 is now offset into water.
-  //  (2) at this scale the coarse China coast runs within ~1px of lon 121, so an
-  //      island drawn at its true longitude fuses into the mainland as a
-  //      peninsula (probes: 8.9% / 41%). The body is therefore drawn ~6 deg east
-  //      of true longitude, with the Taiwan Strait stroked as open sea over the
-  //      mainland. That is a schematic offset, declared here and in the notes;
-  //      the pin's leader line still ends on the true 121.6E / 25.0N point.
-  //  (3) a 7x10px body only filled ~50% of a 12x14 window. The body is now a
-  //      filled ~12x11px shape so it also reads as land at page magnification.
-  { w: 5.6, pts: [[127.0,21.2],[130.4,21.6],[130.8,26.6],[129.4,28.2],[127.2,26.4]] },
-  // New Zealand: North and South each a filled body. South Island was the last
-  // probe under gate (45.1% of its 12x12 window vs >=50% required) because the
-  // probe window@x581-593 sits ~3px west of the island's centroid, so its
-  // north-west half is open Tasman Sea. Fix: South Island's stroke widened
-  // 3.4 -> 5.4 (about +1px of land per side) and NOTHING else changed; the
-  // vertices are untouched so the island stays at lon 166.4-174.6, lat -40.6..-47.6.
-  { w: 3.4, pts: [[173,-34.6],[178.2,-37.1],[178.8,-39.9],[175.6,-41.3],[173,-38.4]] },
-  { w: 5.4, pts: [[166.4,-45.6],[172,-40.6],[174.6,-41.6],[171.8,-46],[167.8,-47.6]] },
-  { w: 1.6, pts: [[95,5],[98,2],[103,-6],[100,-3],[97,2]] },
-  { w: 1.6, pts: [[105,-6],[112,-7],[115,-8.5],[110,-8]] },
-  { w: 1.6, pts: [[109,2],[117,4],[119,-1],[116,-4],[110,-3]] },
-  { w: 1.6, pts: [[119,-1],[123,1],[125,-2],[121,-4]] },
-  { w: 1.6, pts: [[131,-1],[141,-3],[150,-6],[147,-9],[138,-9],[132,-4]] },
-  { w: 1.6, pts: [[120,18],[124,15],[126,10],[122,7],[119,11]] },
-  { w: 1.8, pts: [[-77,21],[-74,20.2],[-80,22],[-83,23],[-82,21.5]] }
-];
+const NA = `-168,65 -165,60 -155,58 -145,60 -135,57 -130,52 -124,48 -122,37 -117,32 -114,29 -110,24 -105,20 -96,16 -92,15 -87,13 -83,9 -79,9 -77,8 -82,15 -88,16 -87,21 -91,19 -95,19 -97,23 -94,29 -88,30 -82,25 -80,27 -81,32 -76,36 -74,40 -70,43 -66,45 -60,47 -56,51 -64,54 -64,60 -78,62 -78,72 -95,72 -125,70 -141,70 -156,71`;
+const SA = `-77,8 -71,12 -62,11 -52,5 -50,0 -44,-2 -38,-6 -35,-8 -39,-13 -40,-22 -48,-25 -53,-34 -58,-38 -62,-41 -65,-45 -68,-50 -69,-55 -75,-52 -74,-45 -73,-37 -71,-30 -70,-18 -76,-14 -81,-6 -80,0 -78,2`;
+const AF = `-17,15 -17,21 -10,28 -6,36 2,37 10,34 20,32 30,31 34,28 37,22 39,15 43,11 51,11 48,5 41,-2 40,-10 35,-20 32,-26 28,-32 20,-35 16,-29 12,-18 9,-1 5,4 -3,5 -8,4 -13,8`;
+const EU_ASIA = `-9,43 -1,46 4,52 8,54 5,58 10,64 20,70 30,70 40,68 60,70 75,73 90,76 105,78 125,76 140,74 160,70 170,68 180,66 180,62 170,60 160,58 155,52 140,45 128,38 122,30 110,20 105,10 100,5 103,1 98,8 90,22 80,10 72,20 66,25 60,25 58,22 52,17 48,30 44,37 36,36 28,36 26,40 22,40 18,42 13,45 8,44 3,43`;
+const IBERIA = `-9,43 -9,36 -6,36 0,39 3,42 0,44`;
+const ITALY = `8,44 12,44 14,42 18,40 17,39 15,38 12,38 10,39 9,41`;
+const UK = `-5,58 -2,58 0,53 1,51 -5,50 -5,54 -3,55`;
+const IRELAND = `-10,54 -6,55 -6,52 -10,52`;
+const GREENLAND = `-45,60 -20,70 -20,80 -40,83 -60,80 -55,68`;
+const ICELAND = `-24,65 -14,66 -14,63 -22,63`;
+const MADAGASCAR = `49,-13 50,-16 48,-25 44,-25 43,-21 45,-16`;
+const JAPAN = `130,33 133,34 137,35 140,35 141,39 142,41 146,43 145,45 141,42 138,37 135,34 131,31`;
+const TAIWAN = `120,25 122,25 122,22 120,22`;
+const SUMATRA = `96,5 100,1 104,-3 106,-5 103,-5 99,-1 95,3`;
+const JAVA = `105,-6 110,-7 114,-8 113,-9 108,-8 105,-7`;
+const BORNEO = `109,2 114,4 118,2 117,-3 112,-3 109,-1`;
+const SULAWESI = `119,1 121,0 123,-3 121,-5 120,-2`;
+const NEWGUINEA = `131,-1 138,-3 146,-6 150,-9 145,-8 138,-5 132,-3`;
+const PHILIPPINES = `120,18 122,16 126,10 125,7 122,12 119,16`;
+const AUSTRALIA = `114,-22 122,-18 130,-12 137,-12 142,-11 145,-15 150,-22 153,-28 150,-37 145,-38 138,-35 130,-32 126,-32 115,-34`;
+const NZ = `173,-35 178,-38 177,-40 174,-41 171,-44 167,-46 166,-45 172,-40`;
+const SRILANKA = `80,9 82,8 82,6 80,6`;
+const CUBA = `-84,23 -77,23 -74,20 -80,21`;
 
-// Sea channels stroked OVER the continents so the islands read as islands and
-// not as bumps on a coastline (Taiwan Strait is the only one that needs it at
-// this scale).
-const STRAITS: Isle[] = [
-  { w: 6.0, pts: [[120.4,20.4],[120.9,24.0],[122.0,27.6]] }
-];
+const LAND = '#b9c6a3', LAND2 = '#a9b893', SEA = '#dfe9f0', EDGE = '#8a9a7a';
 
-interface Pin { n: number; lon: number; lat: number; dx?: number; dy?: number; }
-// dx/dy are viewBox units (600x132), not page pixels.
-export const PINS: Pin[] = [
-  { n: 1, lon: -3.7, lat: 40.4, dx: 286, dy: 52 },
-  // pin 2 (Taipei) sits south-west of the island in the South China Sea, clear of
-  // the island body, with a short leader to the true point.
-  { n: 2, lon: 121.6, lat: 25.0, dx: 512, dy: 66.5 },
-  { n: 3, lon: 56.3, lat: 26.5 },
-  { n: 4, lon: 44.8, lat: 41.7, dx: 388, dy: 22 },
-  { n: 5, lon: 97.1, lat: 19.8 },
-  { n: 6, lon: 145.0, lat: -37.8 },
-  { n: 7, lon: 30.52, lat: 50.45, dx: 357, dy: 13 },
-  { n: 8, lon: 35.21, lat: 31.77 },
-  { n: 9, lon: -118.24, lat: 34.05 },
-  { n: 10, lon: 71.1, lat: 34.9 },
-  { n: 11, lon: -80.63, lat: -5.19 },
-  { n: 12, lon: 7.45, lat: 46.95, dx: 305, dy: 22 },
-  { n: 13, lon: 158.6, lat: 53.0 },
-  { n: 14, lon: 11.34, lat: 44.49, dx: 330, dy: 20 },
-  { n: 15, lon: 25.1, lat: 35.2, dx: 330, dy: 60 }
-];
-export function pinXY(p: Pin): P { return p.dx !== undefined ? [p.dx, p.dy as number] : proj(p.lon, p.lat); }
+type Pin = { n: number; lat: number; lon: number; offx?: number; offy?: number };
 
-export function worldMap(): string {
-  const LAND = '#b9c6a3', SEA = '#e6eef4', INK = '#5d6b4a', PIN = '#a5202b';
-  const continents = [EURASIA, AFRICA, NAM, SAM, AUS].map(p => poly(p, LAND, `stroke="${INK}" stroke-width="0.8"`)).join('');
-  const straits = STRAITS.map(s => poly(s.pts, SEA, `stroke="${SEA}" stroke-width="${s.w}" stroke-linejoin="round" stroke-linecap="round"`)).join('');
-  const isles = ISLES.map(i => poly(i.pts, LAND, `stroke="${LAND}" stroke-width="${i.w}" stroke-linejoin="round" stroke-linecap="round"`)).join('');
-  const pins = PINS.map(p => {
-    const [x, y] = pinXY(p);
-    const [tx, ty] = proj(p.lon, p.lat);
-    const lead = p.dx !== undefined ? `<line x1="${tx.toFixed(1)}" y1="${ty.toFixed(1)}" x2="${x}" y2="${y}" stroke="${PIN}" stroke-width="0.9"/>` : '';
-    return `${lead}<circle cx="${x}" cy="${y}" r="6.5" fill="${PIN}" stroke="#fff" stroke-width="0.9"/><text x="${x}" y="${(y + 3).toFixed(1)}" font-family="Noto Serif, serif" font-size="8.5" font-weight="bold" fill="#fff" text-anchor="middle">${p.n}</text>`;
+// Explicit offsets (svg user units) so no two pin centres land closer than 20 PAGE px.
+// The map renders 600x135 user units into 424x130 page px, so page distances are
+// strictly shorter than user-unit distances; min page pair here is 21.6px (gate 20).
+// Gaza (15) vs Jerusalem (14): 28.8px apart unoffset, 45.0px after offset.
+const OFF: Record<number, [number, number]> = {
+  1: [-8, -2], 3: [-10, -20], 4: [1, 16], 5: [19, -3], 8: [7, 10],
+  10: [2, 5], 12: [-1, -11], 14: [-8, 14], 15: [8, -20], 21: [-2, -1], 40: [-7, 10]
+};
+
+export function mapSvg(pins: Pin[], height = 135): string {
+  const land = [NA, SA, AF, EU_ASIA, IBERIA, ITALY, UK, IRELAND, GREENLAND, ICELAND,
+    MADAGASCAR, JAPAN, TAIWAN, SUMATRA, JAVA, BORNEO, SULAWESI, NEWGUINEA, PHILIPPINES,
+    AUSTRALIA, NZ, SRILANKA, CUBA].map(poly).join('');
+  const pinSvg = pins.map((p) => {
+    const o = OFF[p.n] || [p.offx || 0, p.offy || 0];
+    const ax = X(p.lon), ay = Y(p.lat);
+    const cx = ax + o[0], cy = ay + o[1];
+    const moved = Math.abs(o[0]) + Math.abs(o[1]) > 0;
+    const lead = moved ? '<line x1="' + ax.toFixed(1) + '" y1="' + ay.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y2="' + cy.toFixed(1) + '" stroke="#7a1c1c" stroke-width="0.7"/>' : '';
+    return lead + '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="7" fill="#a32b1e" stroke="#fdf6e6" stroke-width="1"/>' +
+      '<text x="' + cx.toFixed(1) + '" y="' + (cy + 3).toFixed(1) + '" font-size="8.5" font-weight="bold" text-anchor="middle" font-family="Noto Serif,serif" fill="#ffffff">' + p.n + '</text>';
   }).join('');
-  return `<svg viewBox="0 0 ${VW} ${VH}" width="100%" height="100%" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><rect width="${VW}" height="${VH}" fill="${SEA}"/>${continents}${straits}${isles}${pins}</svg>`;
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="' + height + '" preserveAspectRatio="none" style="display:block">' +
+    '<rect width="' + W + '" height="' + H + '" fill="' + SEA + '"/>' +
+    '<g fill="' + LAND + '" stroke="' + EDGE + '" stroke-width="0.5">' + land + '</g>' +
+    '<g fill="none" stroke="#c6d3dc" stroke-width="0.5"><line x1="0" y1="' + Y(0) + '" x2="' + W + '" y2="' + Y(0) + '" stroke-dasharray="4 3"/></g>' +
+    pinSvg + '</svg>';
 }
-export const MAP_PALETTE = { LAND: '#b9c6a3', SEA: '#e6eef4', INK: '#5d6b4a', PIN: '#a5202b', VW, VH };
+
+export function pinPositions(pins: Pin[]) {
+  return pins.map((p) => {
+    const o = OFF[p.n] || [p.offx || 0, p.offy || 0];
+    return { n: p.n, x: X(p.lon) + o[0], y: Y(p.lat) + o[1] };
+  });
+}
