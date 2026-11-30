@@ -1,155 +1,44 @@
-#!/usr/bin/env node
-/**
- * make.fun competition news-image-20261129 · rev10 entry runner.
- *
- * Node 22, standard library only. No network, no randomness, no clock reads:
- * the same input PNG always produces the same output bytes and the same audit.
- *
- * Usage: node main.ts
- *   reads   ./entry.png           (the rendered 1024x1024 front page)
- *   writes  $MAKEFUN_OUTPUT_DIR/entry.png   (default /output)
- *   prints  one audit line + one sha256 line
- */
-
-import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { counts, regionCounts, allBadges, pins, all, digest } from './stories.ts';
 
 const SRC = 'entry.png';
-const OUT_DIR = process.env.MAKEFUN_OUTPUT_DIR || '/output';
-const WANT_W = 1024;
-const WANT_H = 1024;
-const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-
-// ---- audit facts (mirrors stories.ts / scenes.ts, kept here as plain data) ----
-const STORIES = 40;
-const SCENES = 14;
-const REGIONS: ReadonlyArray<readonly [string, number]> = [
-  ['EUROPE', 8],
-  ['E. EUROPE', 5],
-  ['MIDDLE EAST', 6],
-  ['S. ASIA', 4],
-  ['E. ASIA', 5],
-  ['SE ASIA', 2],
-  ['OCEANIA', 3],
-  ['N. AMERICA', 3],
-  ['LATAM', 2],
-  ['CAUCASUS', 2],
+const out = process.env.MAKEFUN_OUTPUT_DIR || '/output';
+const buf = readFileSync(SRC);
+const SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+if (!buf.subarray(0, 8).equals(SIG)) throw new Error('not a PNG');
+let off = 8, w = 0, h = 0, bitDepth = 0, colorType = -1, chunks = 0, idat = 0;
+while (off < buf.length) {
+  const len = buf.readUInt32BE(off);
+  const type = buf.subarray(off + 4, off + 8).toString('latin1');
+  const data = buf.subarray(off + 8, off + 8 + len);
+  if (type === 'IHDR') { w = data.readUInt32BE(0); h = data.readUInt32BE(4); bitDepth = data[8]; colorType = data[9]; }
+  if (type === 'IDAT') idat += len;
+  chunks++;
+  off += 12 + len;
+  if (type === 'IEND') break;
+}
+const kb = buf.length / 1024;
+const checks: [string, boolean][] = [
+  ['1024x1024', w === 1024 && h === 1024],
+  ['RGB truecolor (color_type=2, 8-bit)', colorType === 2 && bitDepth === 8],
+  ['file 149-265 KB', kb >= 149 && kb <= 265],
+  ['40 stories', counts.stories === 40],
+  ['15 pictured scenes', counts.scenes === 15],
+  ['25 in brief', counts.brief === 25],
+  ['10 regions', counts.regions === 10],
+  ['regions sum to 40', regionCounts.reduce((a, r) => a + r.n, 0) === 40],
+  ['badges sum to 40', allBadges.reduce((a, b) => a + b.n, 0) === 40],
+  ['15 map pins', pins.length === 15],
+  ['ids 1..40 unique', new Set([...all.map((s) => s.id), ...digest.map((d) => d.id)]).size === 40],
 ];
-const BADGES: ReadonlyArray<readonly [string, number]> = [
-  ['CONFIRMED', 6],
-  ['OFFICIAL', 9],
-  ['REPORTED', 20],
-  ['CLAIM', 1],
-  ['VOTING', 4],
-];
-
-interface PngInfo {
-  width: number;
-  height: number;
-  bitDepth: number;
-  colorType: number;
-  chunks: string[];
-}
-
-function fail(msg: string): never {
-  console.error('FAIL ' + msg);
-  process.exit(1);
-}
-
-function parsePng(buf: Buffer): PngInfo {
-  if (buf.length < 8 || !buf.subarray(0, 8).equals(PNG_SIG)) fail('not a PNG (bad signature)');
-  let off = 8;
-  let ihdr: PngInfo | null = null;
-  const chunks: string[] = [];
-  let sawIdat = false;
-  let ended = false;
-  while (off + 8 <= buf.length) {
-    const len = buf.readUInt32BE(off);
-    const type = buf.toString('ascii', off + 4, off + 8);
-    const dataStart = off + 8;
-    const dataEnd = dataStart + len;
-    if (dataEnd + 4 > buf.length) fail('truncated chunk ' + type);
-    const crcStored = buf.readUInt32BE(dataEnd);
-    const crcCalc = crc32(buf.subarray(off + 4, dataEnd));
-    if (crcStored !== crcCalc) fail('bad CRC in chunk ' + type);
-    chunks.push(type);
-    if (type === 'IHDR') {
-      if (len !== 13) fail('IHDR length ' + len);
-      ihdr = {
-        width: buf.readUInt32BE(dataStart),
-        height: buf.readUInt32BE(dataStart + 4),
-        bitDepth: buf[dataStart + 8],
-        colorType: buf[dataStart + 9],
-        chunks,
-      };
-    } else if (type === 'IDAT') {
-      sawIdat = true;
-    } else if (type === 'IEND') {
-      ended = true;
-      off = dataEnd + 4;
-      break;
-    }
-    off = dataEnd + 4;
-  }
-  if (!ihdr) fail('no IHDR');
-  if (!sawIdat) fail('no IDAT');
-  if (!ended) fail('no IEND');
-  if (off !== buf.length) fail('trailing bytes after IEND: ' + (buf.length - off));
-  return ihdr;
-}
-
-let CRC_TABLE: Uint32Array | null = null;
-function crc32(buf: Buffer): number {
-  if (!CRC_TABLE) {
-    CRC_TABLE = new Uint32Array(256);
-    for (let n = 0; n < 256; n++) {
-      let c = n;
-      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-      CRC_TABLE[n] = c >>> 0;
-    }
-  }
-  let c = 0xffffffff;
-  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
-function main(): void {
-  let raw: Buffer;
-  try {
-    raw = readFileSync(SRC);
-  } catch {
-    fail('cannot read ' + SRC);
-  }
-  const info = parsePng(raw);
-  if (info.width !== WANT_W || info.height !== WANT_H) {
-    fail(`size ${info.width}x${info.height}, expected ${WANT_W}x${WANT_H}`);
-  }
-  if (info.colorType !== 2) fail(`colour type ${info.colorType}, expected 2 (RGB)`);
-  if (info.bitDepth !== 8) fail(`bit depth ${info.bitDepth}, expected 8`);
-
-  const sha = createHash('sha256').update(raw).digest('hex');
-
-  mkdirSync(OUT_DIR, { recursive: true });
-  const dest = join(OUT_DIR, basename(SRC));
-  if (resolve(dest) !== resolve(SRC)) copyFileSync(SRC, dest);
-  if (statSync(dest).size !== raw.length) fail('output size mismatch at ' + dest);
-  writeFileSync(join(OUT_DIR, 'entry.sha256'), sha + '  entry.png\n');
-
-  const regionSum = REGIONS.reduce((a, [, n]) => a + n, 0);
-  const badgeSum = BADGES.reduce((a, [, n]) => a + n, 0);
-  if (regionSum !== STORIES) fail(`region counts ${regionSum} != stories ${STORIES}`);
-  if (badgeSum !== STORIES) fail(`badge counts ${badgeSum} != stories ${STORIES}`);
-  if (REGIONS.length !== 10) fail(`regions ${REGIONS.length} != 10`);
-
-  const regions = REGIONS.map(([k, n]) => `${k} ${n}`).join(', ');
-  const badges = BADGES.map(([k, n]) => `${k} ${n}`).join(', ');
-  console.log(
-    `AUDIT stories ${STORIES}; regions ${REGIONS.length} (${regions}); scenes ${SCENES}; badges ${badges}`,
-  );
-  console.log(`PNG ${info.width}x${info.height} rgb8 chunks ${info.chunks.length} bytes ${raw.length}`);
-  console.log(`OUT ${dest} ${statSync(dest).size} B`);
-  console.log(`SHA256 ${sha}`);
-}
-
-main();
+for (const [n, ok] of checks) console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}`);
+console.log(`AUDIT stories=${counts.stories} pictured=${counts.pictured} brief=${counts.brief} scenes=${counts.scenes} regions=${counts.regions} pins=${pins.length}`);
+console.log('AUDIT badges ' + allBadges.map((b) => `${b.b}=${b.n}`).join(' '));
+console.log('AUDIT regions ' + regionCounts.map((r) => `${r.region}=${r.n}`).join(' '));
+console.log(`AUDIT png ${w}x${h} color_type=${colorType} depth=${bitDepth} chunks=${chunks} idat=${idat} bytes=${buf.length} (${kb.toFixed(1)} KB)`);
+if (checks.some(([, ok]) => !ok)) throw new Error('audit gate failed');
+mkdirSync(out, { recursive: true });
+writeFileSync(join(out, 'entry.png'), buf);
+writeFileSync('entry-copy.png', buf);
+console.log('wrote', join(out, 'entry.png'), existsSync(join(out, 'entry.png')));

@@ -1,143 +1,216 @@
-// Flat vector scenes, viewBox 200x100 (slice). Deterministic, no randomness.
-const S = (w: number, h: number) => `width="100%" height="100%" viewBox="0 0 200 100" preserveAspectRatio="xMidYMid slice"`;
-const sv = (body: string, bg: string) => `<svg ${S(200, 100)}><rect width="200" height="100" fill="${bg}"/>${body}</svg>`;
-const dots = (n: number, x0: number, y0: number, step: number, r: number, color: string) => Array.from({length: n}, (_, i) => `<circle cx="${x0 + i*step}" cy="${y0}" r="${r}" fill="${color}"/>`).join('');
+type P = { w: number; h: number };
+const H = (b: string) => `<svg viewBox="0 0 100 60" preserveAspectRatio="none" width="100%" height="100%">${b}</svg>`;
+const sky = (c: string) => `<rect width="100" height="60" fill="${c}"/>`;
+const sun = (x: number, y: number, r: number, c: string) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
+const box = (x: number, y: number, w: number, h: number, c: string) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
+const poly = (pts: string, c: string) => `<polygon points="${pts}" fill="${c}"/>`;
+const line = (x1: number, y1: number, x2: number, y2: number, c: string, w = 1) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}"/>`;
+const circ = (x: number, y: number, r: number, c: string) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
+const path = (d: string, c: string, w = 1) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}"/>`;
 
-export const scene: Record<string, () => string> = {
-  spain: () => sv(`
-    <rect x="0" y="0" width="200" height="100" fill="#f0c14b"/>
-    <rect x="0" y="62" width="200" height="38" fill="#b3222f"/>
-    <rect x="56" y="16" width="88" height="54" fill="#e8dcc0"/>
-    <polygon points="48,16 100,2 152,16" fill="#9a8a6a"/>
-    ${[0,1,2,3,4,5].map(i=>`<rect x="${62+i*14}" y="22" width="7" height="44" fill="#cbbda0"/><rect x="${58+i*14}" y="18" width="15" height="5" fill="#b3a382"/>`).join('')}
-    <rect x="92" y="40" width="16" height="26" fill="#5d4b32"/>
-    <rect x="34" y="58" width="30" height="22" fill="#f6efdf" stroke="#8c1b28" stroke-width="2"/>
-    <rect x="39" y="52" width="20" height="7" fill="#8c1b28"/>
-    <rect x="48" y="63" width="3" height="10" fill="#333"/>
-    <circle cx="164" cy="52" r="7" fill="#3b2a18"/><rect x="158" y="59" width="12" height="20" fill="#2f3f6b"/>
-    <circle cx="180" cy="58" r="6" fill="#3b2a18"/><rect x="175" y="64" width="11" height="16" fill="#7a2f3b"/>`, '#f0c14b'),
-  taiwan: () => sv(`
-    <rect width="200" height="100" fill="#0f7f8a"/>
-    <rect x="0" y="0" width="200" height="100" fill="#0b6b74"/>
-    <polygon points="86,74 92,20 108,18 112,74" fill="#e8f2f2"/>
-    <polygon points="92,20 100,6 108,18 92,20" fill="#7fd0d6"/>
-    <rect x="96" y="2" width="8" height="18" fill="#cfeff2"/><rect x="99" y="24" width="2" height="46" fill="#0b6b74"/>
-    <path d="M128 22 L164 32 L156 62 L136 74 L124 52 Z" fill="#f4f7ef" stroke="#0b6b74" stroke-width="1.5"/>
-    <path d="M128 22 L164 32 L150 42 Z" fill="#1f9d8a"/><path d="M136 74 L124 52 L146 58 Z" fill="#1f9d8a"/>
-    <rect x="140" y="44" width="10" height="8" fill="#0b6b74"/>
-    <rect x="12" y="14" width="10" height="20" fill="#f4f7ef"/><rect x="9" y="10" width="16" height="5" fill="#d9e8e4"/>`, '#0b6b74'),
-  hormuz: () => sv(`
-    <rect width="200" height="100" fill="#e4570f"/>
-    <rect x="0" y="0" width="200" height="46" fill="#c23f16"/>
-    <circle cx="150" cy="40" r="17" fill="#f7a63b"/>
-    <rect x="0" y="56" width="200" height="44" fill="#8e2a2a"/>
-    ${[0,1,2,3,4,5].map(i=>`<rect x="${i*36}" y="${60+((i*7)%10)}" width="16" height="3" fill="#b7452f"/>`).join('')}
-    <rect x="40" y="38" width="86" height="18" fill="#22313a"/><polygon points="126,38 144,46 126,56" fill="#22313a"/>
-    <rect x="40" y="30" width="22" height="9" fill="#38505c"/>
-    ${[0,1,2,3,4,5,6].map(i=>`<rect x="${46+i*12}" y="42" width="8" height="5" fill="#8fb0bd"/>`).join('')}
-    <circle cx="72" cy="77" r="8" fill="#141d22"/><rect x="63" y="74" width="18" height="6" fill="#141d22"/>${[0,1,2,3,4,5].map(i=>`<line x1="${68+i*2}" y1="70" x2="${66+i*2}" y2="62" stroke="#141d22" stroke-width="1.6"/>`).join('')}
-    <path d="M30 84 L70 84 M152 84 L190 84" stroke="#f7a63b" stroke-width="2"/>`, '#e4570f'),
-  tbilisi: () => sv(`
-    <rect width="200" height="100" fill="#3a3160"/>
-    <rect x="0" y="0" width="200" height="42" fill="#2b2450"/>
-    <rect x="0" y="42" width="200" height="58" fill="#4a3f74"/>
-    <rect x="18" y="26" width="96" height="36" fill="#5d5288"/><polygon points="66,14 120,26 66,26" fill="#7a6ea6"/>
-    ${[0,1,2,3,4,5].map(i=>`<rect x="${26+i*15}" y="34" width="8" height="28" fill="#3b3364"/>`).join('')}
-    <rect x="130" y="18" width="4" height="44" fill="#e8cf76"/>
-    <rect x="150" y="10" width="40" height="28" fill="#1f4fa0"/>
-    ${[0,1,2,4,5,6,7,8].map(i=>{const a=(i/8)*Math.PI*2;return `<circle cx="${170+9*Math.cos(a)}" cy="${24+9*Math.sin(a)}" r="2" fill="#f2d149"/>`}).join('')}
-    <path d="M0 76 L30 66 L60 78 L90 68 L120 80 L150 70 L180 80 L200 72 L200 100 L0 100 Z" fill="#201c3a"/>
-    ${[0,1,2,3,4,5,6,7,8,9,10].map(i=>`<circle cx="${10+i*18}" cy="${84+(i%3)*5}" r="4" fill="#141127"/>`).join('')}`, '#3a3160'),
-  moebye: () => sv(`
-    <rect width="200" height="100" fill="#e8721c"/>
-    <rect x="0" y="0" width="200" height="40" fill="#a8370e"/>
-    <polygon points="100,8 128,44 116,44 140,74 108,74 118,100 82,100 92,74 60,74 84,44 72,44" fill="#f7c948"/>
-    <polygon points="100,26 116,50 108,50 122,70 100,70 100,26" fill="#fff3c4"/>
-    <path d="M0 82 L34 68 L62 84 L96 70 L128 86 L166 72 L200 84 L200 100 L0 100 Z" fill="#6b2410"/>
-    <rect x="140" y="58" width="30" height="16" fill="#3a1a0c"/><polygon points="136,58 155,44 174,58" fill="#2c1309"/>`, '#e8721c'),
-  melbourne: () => sv(`
-    <rect width="200" height="100" fill="#f2d33b"/>
-    <rect x="0" y="0" width="200" height="34" fill="#e0bd25"/>
-    <rect x="40" y="16" width="120" height="40" fill="#faf3d6"/><polygon points="34,16 100,0 166,16" fill="#8c7a12"/>
-    ${[0,1,2,3,4,5,6,7].map(i=>`<rect x="${48+i*14}" y="24" width="8" height="32" fill="#c9b445"/>`).join('')}
-    <rect x="0" y="60" width="200" height="40" fill="#6b5f10"/>
-    <path d="M20 92 A80 44 0 0 1 180 92" fill="none" stroke="#faf3d6" stroke-width="7"/>
-    ${[0,1,2,3,4,5,6,7,8,9].map(i=>`<circle cx="${28+i*16}" cy="${88-Math.sin(i/9*Math.PI)*30}" r="3" fill="#1f4e8c"/>`).join('')}
-    <text x="100" y="90" font-size="13" font-weight="700" font-family="Noto Serif, serif" text-anchor="middle" fill="#faf3d6">49+ / 88</text>`, '#f2d33b'),
-kyiv: () => sv(`
-    <circle cx="28" cy="20" r="9" fill="#e8e2b8" opacity="0.75"/>
-    ${[62,92,122].map(x=>`<polygon points="${x},22 ${x+10},54 ${x},42 ${x-10},54" fill="#f2c14a"/>`).join('')}
-    <rect x="40" y="54" width="120" height="46" fill="#252a5c"/>
-    <rect x="92" y="64" width="12" height="36" fill="#12132e"/><polygon points="88,64 98,48 108,64" fill="#f2c14a"/>
-    ${[0,1,2].map(i=>`<path d="M${14+i*30} 100 Q${22+i*30} 74 ${30+i*30} 100 Z" fill="#2e346e"/>`).join('')}
-    <rect x="0" y="88" width="200" height="12" fill="#101127"/>
-    <circle cx="150" cy="18" r="4" fill="#8fd6ff"/><path d="M136 18 L164 18" stroke="#8fd6ff" stroke-width="1.4"/>${dots(3, 16, 16, 14, 3, '#e05a4a')}
-    <path d="M140 2 L178 42 M178 2 L140 42" stroke="#bfe6ff" stroke-width="1.1" opacity="0.55"/>`, '#1a1d44'),
-  jerusalem: () => sv(`
-    <rect width="200" height="100" fill="#3fa8dd"/>
-    <rect x="0" y="0" width="200" height="52" fill="#2f95cb"/>
-    <rect x="20" y="22" width="160" height="34" fill="#f2ecdc"/>
-    <rect x="12" y="16" width="176" height="8" fill="#e2d9c4"/>
-    ${[0,1,2,3,4,5,6,7,8].map(i=>`<rect x="${26+i*18}" y="26" width="9" height="30" fill="#c9bfa8"/>`).join('')}
-    <rect x="76" y="6" width="48" height="14" fill="#f7f3e6"/><polygon points="72,6 100,-2 128,6" fill="#d8cfb6"/>
-    <rect x="0" y="56" width="200" height="44" fill="#6fae7c"/>
-    <circle cx="100" cy="76" r="20" fill="#f7f3e6" stroke="#1f4e8c" stroke-width="3"/>
-    <path d="M100 56 A20 20 0 0 1 100 96" fill="#1f4e8c" opacity="0.25"/>
-    <path d="M100 62 L100 90 M88 76 L112 76" stroke="#1f4e8c" stroke-width="3"/>
-    <path d="M84 70 A16 16 0 0 1 116 70" fill="none" stroke="#1f4e8c" stroke-width="2.5"/>`, '#3fa8dd'),
-  laquake: () => sv(`
-    <rect width="200" height="100" fill="#e0567a"/>
-    <rect x="0" y="0" width="200" height="56" fill="#f0708f"/>
-    <circle cx="40" cy="34" r="16" fill="#fbbf5c"/>
-    <rect x="0" y="56" width="200" height="44" fill="#7a2b4a"/>
-    ${[[26,30,12,34],[42,18,14,46],[60,38,10,26],[74,24,13,40],[90,44,9,20],[116,20,16,48],[136,36,12,32],[152,26,14,42]].map(([x,y,w,h])=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#4b1a33"/>`).join('')}
-    <path d="M118 66 L124 54 L128 64 L134 50 L138 64 L142 52" stroke="#f6e7a1" stroke-width="2" fill="none"/>
-    <rect x="150" y="60" width="3" height="30" fill="#2f1020"/><path d="M153 60 Q162 48 170 60 M162 60 L162 46" stroke="#2f1020" stroke-width="3" fill="none"/>
-    <path d="M0 82 L20 78 L34 88 L52 80 L70 90 L90 82 L108 92 L128 84 L148 92 L168 82 L186 90 L200 84 L200 100 L0 100 Z" fill="#4b1a33" stroke="#f6e7a1" stroke-width="1.4"/>`, '#e0567a'),
-  kunar: () => sv(`
-    <rect width="200" height="100" fill="#7d9b4e"/>
-    <rect x="0" y="0" width="200" height="40" fill="#6b8941"/>
-    <rect x="34" y="24" width="132" height="46" fill="#cdc9ae"/>
-    <polygon points="26,24 100,2 174,24" fill="#8e8a6d"/>
-    ${[0,1,2,3,4,5,6,7].map(i=>`<rect x="${42+i*16}" y="34" width="9" height="24" fill="#41718a"/>`).join('')}
-    <path d="M96 70 L96 30 L108 34 L108 70" fill="#a8a487"/>
-    <path d="M262 34" fill="none"/>
-    <path d="M82 30 L120 44 M120 30 L84 46" stroke="#8e8a6d" stroke-width="4"/>
-    <rect x="0" y="70" width="200" height="30" fill="#5c7a36"/>
-    <rect x="146" y="52" width="26" height="26" fill="#f6f2e4"/><rect x="157" y="44" width="4" height="10" fill="#c0392b"/><rect x="153" y="52" width="12" height="10" fill="#c0392b"/>`, '#7d9b4e'),
-  piura: () => sv(`
-    <rect width="200" height="100" fill="#2a9fc4"/>
-    <rect x="0" y="0" width="200" height="48" fill="#54bcd8"/>
-    <rect x="0" y="48" width="200" height="52" fill="#1b7fa3"/>
-    ${[[12,34,34,26],[52,26,40,34],[100,38,30,22],[136,28,44,32]].map(([x,y,w,h])=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#e8e4d8"/>`).join('')}
-    ${[[12,34,34,26],[52,26,40,34],[100,38,30,22],[136,28,44,32]].map(([x,y,w])=>`<polygon points="${x},${y} ${x+w/2},${y-10} ${x+w},${y}" fill="#a8452b"/>`).join('')}
-    ${[0,1,2,3,4,5,6,7,8,9,10,11].map(i=>`<line x1="${i*18}" y1="62" x2="${i*18+14}" y2="62" stroke="#8fd6e8" stroke-width="2"/>`).join('')}
-    <path d="M0 70 Q50 62 100 70 Q150 78 200 70 L200 82 Q150 90 100 82 Q50 74 0 82 Z" fill="#125d7a"/>
-    <path d="M118 62 L150 62 L146 70 L122 70 Z" fill="#8c3b1f"/><rect x="130" y="48" width="3" height="14" fill="#5a2512"/>`, '#2a9fc4'),
-  bern: () => sv(`
-    <rect width="200" height="100" fill="#c8102e"/>
-    <rect x="0" y="0" width="200" height="100" fill="#a80d26"/>
-    <rect x="78" y="10" width="44" height="44" fill="#c8102e"/><rect x="92" y="16" width="16" height="32" fill="#f6f2e4"/><rect x="84" y="24" width="32" height="16" fill="#f6f2e4"/>
-    ${[0,1,2,3].map(i=>`<rect x="${20+i*44}" y="64" width="34" height="28" fill="#f6f2e4" stroke="#7a0a1c" stroke-width="2"/><path d="M${26+i*44} 78 L${32+i*44} 84 L${46+i*44} 70" stroke="#0f5c3a" stroke-width="3" fill="none"/>`).join('')}`, '#c8102e'),
-  kamchatka: () => sv(`
-    <rect width="200" height="100" fill="#8f7ad0"/>
-    <rect x="0" y="0" width="200" height="52" fill="#a991e0"/>
-    <polygon points="58,100 100,20 142,100" fill="#6a52a8"/>
-    <polygon points="92,34 100,20 108,34 102,42 96,42" fill="#f2e7c8"/>
-    <path d="M96 18 Q84 6 96 0 Q112 6 104 18" fill="#d9cbf0"/>
-    <path d="M104 18 Q118 4 130 12 Q120 20 106 24" fill="#cdbde8"/>
-    <rect x="0" y="64" width="200" height="36" fill="#3f6fa8"/>
-    <path d="M0 72 Q30 62 60 74 Q90 84 120 72 Q150 60 200 74 L200 100 L0 100 Z" fill="#2f5a8c"/>
-    <path d="M150 58 Q166 64 178 58 Q192 52 200 58" stroke="#f2e7c8" stroke-width="2.4" fill="none"/>
-    <path d="M14 88 L30 88 L36 78 L42 96 L48 84 L54 88 L86 88" stroke="#f7f2d8" stroke-width="2" fill="none"/>`, '#8f7ad0'),
-  tennis: () => sv(`
-    <rect width="200" height="100" fill="#1f5fbf"/>
-    <rect x="0" y="0" width="200" height="100" fill="#2a6fd2"/>
-    <rect x="16" y="12" width="168" height="76" fill="none" stroke="#f6f2e4" stroke-width="2"/>
-    <rect x="30" y="20" width="140" height="60" fill="none" stroke="#f6f2e4" stroke-width="1.5"/>
-    <rect x="16" y="12" width="84" height="76" fill="#c8102e" opacity="0.55"/>
-    <rect x="100" y="12" width="84" height="76" fill="#0f7a3d" opacity="0.55"/>
-    <line x1="100" y1="12" x2="100" y2="88" stroke="#f6f2e4" stroke-width="2"/>
-    <path d="M24 12 L48 12 L24 34 Z" fill="#f2d149"/>`, '#2a6fd2'),
+const spain = () => H(
+  sky('#c8102e')
+  + box(0, 0, 100, 22, '#e8b93b')
+  + box(0, 22, 100, 38, '#c8102e')
+  // congress facade with columns
+  + box(10, 24, 80, 26, '#f3e2bd')
+  + poly('6,24 94,24 86,15 14,15', '#d9b46a')
+  + poly('14,15 86,15 78,9 22,9', '#b8964f')
+  + [16, 24, 32, 40, 48, 56].map(x => box(x, 27, 4, 23, '#e8cf9a')).join('')
+  + box(36, 46, 28, 4, '#a8352d')
+  // ballot box
+  + box(40, 40, 22, 14, '#8c1d1d')
+  + box(40, 40, 22, 3, '#5d1010')
+  + poly('46,39 50,30 58,33 54,40', '#faf6ec')
+  // voters
+  + circ(20, 47, 3.2, '#3d2418') + box(17, 50, 6, 9, '#3d2418')
+  + circ(80, 47, 3.2, '#3d2418') + box(77, 50, 6, 9, '#3d2418')
+  + circ(68, 49, 3, '#4a2c1c') + box(65, 52, 6, 8, '#4a2c1c')
+);
+const taiwan = () => H(
+  sky('#0f3d4a')
+  + box(0, 40, 100, 20, '#0b2f39')
+  // taipei 101
+  + box(20, 10, 10, 34, '#1f7a8c') + box(23, 2, 4, 9, '#2fa3b8')
+  + [16, 22, 28, 34, 40].map(y => box(18, y, 14, 2, '#7fd8e2')).join('')
+  // split island map
+  + poly('46,16 74,10 88,20 80,34 62,44 46,36', '#2fa3b8')
+  + poly('46,16 60,20 62,44 46,36', '#12444f')
+  + circ(60, 26, 4, '#f2e2a8')
+  + sun(86, 12, 5, '#f2d06b')
+);
+const hormuz = () => H(
+  sky('#f0662b')
+  + box(0, 0, 100, 18, '#c1442a')
+  + sun(72, 22, 9, '#ffd27a')
+  + box(0, 34, 100, 26, '#8a2f22')
+  + [40, 46, 52, 58, 64].map(y => line(0, y, 100, y, '#a8452c', 1)).join('')
+  // tanker
+  + poly('8,44 62,44 56,52 14,52', '#26201c') + box(20, 36, 28, 8, '#3b322b') + box(50, 33, 8, 11, '#d9c06a')
+  + circ(24, 39, 1.6, '#f2e2a8') + circ(32, 39, 1.6, '#f2e2a8')
+  // mines
+  + circ(74, 46, 4.4, '#1a1614') + [0, 60, 120, 180, 240, 300].map(a => line(74, 46, 74 + 7 * Math.cos(a * Math.PI / 180), 46 + 7 * Math.sin(a * Math.PI / 180), '#1a1614', 1.4)).join('')
+  + circ(30, 55, 3, '#1a1614')
+);
+const tbilisi = () => H(
+  sky('#3b2a6b')
+  + box(0, 0, 100, 26, '#4b3585')
+  + sun(78, 16, 7, '#f0d9a0')
+  + box(0, 44, 100, 16, '#241a44')
+  + box(6, 26, 40, 20, '#c9b9a6') + [10, 18, 26, 34].map(x => box(x, 30, 4, 12, '#7a6a5c')).join('')
+  + poly('4,26 48,26 44,20 8,20', '#a8977f')
+  + [10, 22, 34, 46, 58, 70, 84, 94].map(x => (circ(x, 44, 3, '#1b1236') + box(x - 3, 46, 6, 12, '#1b1236'))).join('')
+  // EU flag
+  + box(62, 30, 20, 13, '#123a8a')
+  + [0, 45, 90, 135, 180, 225, 270, 315].map(a => circ(72 + 3.2 * Math.cos((a - 90) * Math.PI / 180), 36.5 + 3.2 * Math.sin((a - 90) * Math.PI / 180), 0.9, '#f6d34a')).join('')
+);
+const moebye = () => H(
+  sky('#f2a03c')
+  + box(0, 30, 100, 30, '#8a4a1e')
+  + poly('0,34 20,18 34,30 48,12 62,28 78,16 100,32 100,60 0,60', '#6b3413')
+  + poly('36,42 58,24 72,44 52,52', '#ffe08a')
+  + poly('44,44 56,32 66,44 54,50', '#fff3c4')
+  + box(18, 44, 16, 14, '#3b2110') + poly('14,44 38,44 34,36 18,36', '#d9691f')
+  + [22, 30, 42, 62, 76, 84].map(x => line(x, 26, x + 4, 14, '#ffd08a', 1.6)).join('')
+  + poly('62,46 78,40 84,50 66,56', '#c2401a')
+);
+const melbourne = () => H(
+  sky('#f6d34a')
+  + box(0, 0, 100, 60, '#eec52e')
+  + box(8, 20, 84, 24, '#faf3d4')
+  + poly('4,20 96,20 88,12 12,12', '#c9a11a')
+  + [14, 24, 34, 44, 54, 64, 74, 84].map(x => box(x, 22, 4, 20, '#d9b62b')).join('')
+  // hemicycle
+  + path('M30 44 A22 22 0 0 1 74 44', '#3b3a33', 3)
+  + [0, 1, 2, 3, 4, 5, 6, 7].map(i => circ(34 + i * 5.4, 40, 2.2, i < 5 ? '#1d4f8f' : '#8c1d1d')).join('')
+  + box(0, 50, 100, 10, '#c9a11a')
+  + box(40, 52, 20, 7, '#8c1d1d')
+);
+const kyiv = () => H(
+  sky('#141c3a')
+  + box(0, 0, 100, 60, '#141c3a')
+  + sun(16, 12, 5, '#c7d2ee')
+  + poly('30,8 34,8 32,0 31,0', '#c7d2ee')
+  + sun(50, 26, 6, '#3d5aa8')
+  + box(0, 40, 100, 20, '#0c1128')
+  // domes
+  + poly('10,40 16,30 22,40', '#d8b64a') + box(12, 40, 8, 12, '#2b3466') + line(16, 30, 16, 25, '#d8b64a', 1)
+  + poly('26,40 31,32 36,40', '#d8b64a') + box(28, 40, 6, 12, '#2b3466')
+  + box(46, 20, 6, 26, '#2b3466') + poly('44,20 52,20 53,14 47,14', '#d8b64a')
+  + box(60, 30, 22, 16, '#2b3466') + [62, 68, 74, 80].map(x => box(x, 33, 3, 6, '#8ea4d8')).join('')
+  // drones + beams + flashes
+  + [18, 34, 56, 72, 86].map((x, i) => (line(x, 16 + i * 3, x + 4, 16 + i * 3, '#e8eef8', 1.2) + line(x + 4, 16 + i * 3, x + 2, 18 + i * 3, '#e8eef8', 1.2))).join('')
+  + line(20, 40, 6, 2, '#7f8fc4', 1.6) + line(20, 40, 36, 2, '#7f8fc4', 1.6) + line(70, 44, 90, 4, '#7f8fc4', 1.4)
+  + circ(58, 30, 2.6, '#ffd76a') + circ(28, 36, 2, '#ffd76a')
+);
+const jerusalem = () => H(
+  sky('#79b7e8')
+  + box(0, 0, 100, 60, '#8dc3ee')
+  + box(0, 42, 100, 18, '#d8c9a8')
+  // knesset block
+  + box(16, 22, 60, 22, '#f4f1e6') + poly('12,22 80,22 74,14 18,14', '#dcd6c4')
+  + [20, 30, 40, 50, 60, 70].map(x => box(x, 25, 5, 19, '#b9b2a0')).join('')
+  + box(44, 46, 12, 9, '#9c8f7a')
+  // rotation emblem
+  + path('M84 24 A12 12 0 0 1 84 46', '#1d4f8f', 2.6) + poly('82,27 89,24 85,31', '#1d4f8f')
+  + path('M84 46 A12 12 0 0 1 84 24', '#8c1d1d', 2.6) + poly('86,43 79,46 83,39', '#8c1d1d')
+  + circ(84, 35, 3, '#f4f1e6')
+  + sun(90, 10, 5, '#f6e08a')
+);
+const laquake = () => H(
+  sky('#f2687a')
+  + box(0, 0, 100, 26, '#e8556f')
+  + sun(24, 22, 9, '#ffd6a0')
+  + box(0, 24, 100, 20, '#b83a55')
+  // skyline
+  + [10, 20, 34, 52, 66].map((x, i) => poly(`${x},44 ${x + 3},${30 - i * 2} ${x + 8},${34 - i} ${x + 12},44`, '#6a2038')).join('')
+  + path('M46 44 l3 -8 l3 8 l3 -8 l3 8', '#f4e0d0', 1.4)
+  + line(0, 48, 100, 48, '#4a1526', 2)
+  + path('M0 54 l6 -4 l6 4 l6 -4 l6 4 l6 -4 l6 4 l6 -4 l6 4 l6 -4 l6 4 l6 -4 l6 4 l6 -4 l6 4 l6 -4 l6 4', '#4a1526', 1.8)
+  // palm
+  + line(88, 46, 88, 24, '#4a2030', 2) + poly('88,24 96,18 94,28', '#2f6b3a') + poly('88,24 80,18 82,28', '#2f6b3a') + poly('88,24 84,14 90,16', '#2f6b3a')
+  + box(0, 52, 100, 8, '#8a2a40')
+);
+const kunar = () => H(
+  sky('#8f9a4a')
+  + box(0, 34, 100, 26, '#6f7a34')
+  + poly('0,36 18,24 36,34 54,22 74,34 100,26 100,60 0,60', '#5d6a2a')
+  // school
+  + box(22, 30, 44, 20, '#cfc59a') + poly('20,30 70,30 62,22 28,22', '#a89d72')
+  + [28, 38, 48, 58].map(x => box(x, 34, 6, 8, '#7a6f4a')).join('')
+  + path('M36 30 l4 -8 l5 6 l3 -9', '#3b3a22', 1.6)
+  + path('M66 44 l-4 8 l3 -6', '#3b3a22', 1.4)
+  // red cross
+  + box(76, 22, 18, 18, '#f2efe2') + box(83, 24, 4, 14, '#c8102e') + box(78, 29, 14, 4, '#c8102e')
+  + path('M0 50 l8 -3 l8 3 l8 -3 l8 3 l8 -3 l8 3 l8 -3 l8 3 l8 -3 l8 3 l8 -3', '#4a5220', 1.4)
+);
+const piura = () => H(
+  sky('#41b7c9')
+  + box(0, 0, 100, 22, '#2f9db2')
+  + box(0, 22, 100, 38, '#7fd3d9')
+  + [12, 34, 56, 78].map((x, i) => (box(x, 26 + (i % 2) * 4, 16, 14, '#f2e6c8') + poly(`${x - 2},${26 + (i % 2) * 4} ${x + 8},${18 + (i % 2) * 4} ${x + 18},${26 + (i % 2) * 4}`, '#b8562f') + box(x + 3, 33 + (i % 2) * 4, 4, 5, '#5a4030'))).join('')
+  + box(0, 42, 100, 18, '#3f9aa8')
+  + [6, 22, 40, 58, 76, 92].map(x => path(`M${x} 46 l6 -3 l6 3`, '#cfeef2', 1.6)).join('')
+  // boat
+  + poly('66,46 86,46 82,52 70,52', '#7a4a2a') + line(76, 46, 76, 32, '#5a3420', 1.6) + poly('76,33 76,44 88,44', '#f2e6c8')
+  + line(10, 55, 90, 55, '#2b7f8c', 1.6)
+);
+const bern = () => H(
+  sky('#d81e2e')
+  + box(0, 0, 100, 60, '#c8102e')
+  + box(14, 12, 26, 26, '#f6f1e4')
+  + box(23, 16, 8, 18, '#c8102e') + box(18, 22, 18, 7, '#c8102e')
+  + box(10, 40, 80, 14, '#8c1018')
+  + [0, 1, 2, 3].map(i => (box(14 + i * 19, 42, 14, 11, '#f6f1e4') + path(`M${17 + i * 19} 47 l3 3 l5 -6`, '#127a5a', 1.8))).join('')
+  + circless()
+);
+const circless = () => '';
+const kamchatka = () => H(
+  sky('#6b5aa8')
+  + box(0, 0, 100, 24, '#7f6bbd')
+  + sun(80, 14, 6, '#d8c8f0')
+  + poly('0,52 24,20 40,52', '#4a3f7a') + poly('20,52 38,16 58,52', '#3d3468')
+  + poly('30,26 38,16 46,26 38,24', '#a89ad8')
+  + path('M38 18 q6 -10 2 -16 q8 6 4 16', '#cfc4ea', 2.4)
+  + box(0, 50, 100, 10, '#2b2550')
+  + path('M0 54 l6 -4 l6 4 l6 -4 l6 4 l6 -4 l6 4 l6 -4 l6 4 l6 -4 l6 4 l6 -4 l6 4 l6 -4 l6 4 l6 -4 l6 4', '#b9aee0', 1.6)
+);
+const bologna = () => H(
+  sky('#1f5fb0')
+  + box(0, 0, 100, 60, '#1f5fb0')
+  + box(0, 30, 100, 30, '#c9582a')
+  + line(0, 38, 100, 38, '#f2efe2', 2) + line(0, 46, 100, 46, '#f2efe2', 2) + line(50, 30, 50, 60, '#f2efe2', 2)
+  + box(50, 30, 50, 30, '#2a6bbf') + line(50, 30, 100, 60, '#f2efe2', 1.4)
+  // spain flag
+  + box(6, 8, 22, 14, '#f2efe2') + box(6, 12, 22, 6, '#c8102e') + box(10, 13, 4, 4, '#d8a63c')
+  // italy flag
+  + box(72, 8, 22, 14, '#f2efe2') + box(72, 8, 7, 14, '#127a5a') + box(87, 8, 7, 14, '#c8102e')
+  + circ(50, 22, 6, '#f2d06b')
+);
+const valencia = () => H(
+  sky('#f2b21c')
+  + box(0, 0, 100, 60, '#f2b21c')
+  + box(0, 34, 100, 26, '#5a5a5a')
+  + path('M0 44 q25 -14 50 0 q25 14 50 0', '#3d3d3d', 10)
+  + path('M0 44 q25 -14 50 0 q25 14 50 0', '#8a8a8a', 1.4)
+  // grandstand
+  + box(0, 22, 100, 12, '#c8102e') + [4, 14, 24, 34, 44, 54, 64, 74, 84, 94].map(x => circ(x, 28, 1.8, '#f2efe2')).join('')
+  // checkered flag
+  + line(84, 6, 84, 24, '#3d3d3d', 1.6)
+  + [[78, 6], [84, 6], [78, 10], [84, 10], [78, 14], [84, 14]].map(([x, y], i) => box(x, y, 6, 4, i % 2 === 0 ? '#1a1a1a' : '#f6f2e6')).join('')
+  + [[84, 10], [78, 14], [84, 14], [78, 6], [84, 6], [78, 10]].map(([x, y], i) => box(x, y, 6, 4, i % 2 === 0 ? '#f6f2e6' : '#1a1a1a')).join('')
+  // bikes
+  + [[26, 40, 20], [62, 44, 22]].map(([x, y, w]) => (
+    path(`M${x} ${y} l${w * 0.3} -10 l${w * 0.4} 2 l${w * 0.3} -2`, '#e83a1a', 4)
+    + circ(x, y, 4.4, '#1a1a1a') + circ(x + w, y, 4.4, '#1a1a1a') + circ(x, y, 1.8, '#bdbdbd') + circ(x + w, y, 1.8, '#bdbdbd')
+    + poly(`${x} ${y - 1} ${x + w * 0.3} ${y - 12} ${x + w * 0.5} ${y - 10}`, '#f6f2e6')
+    + circ(x + w * 0.35, y - 13, 2.4, '#2a2a2a'))).join('')
+);
+export const scenes: Record<string, (p: P) => string> = {
+  spain, taiwan, hormuz, tbilisi, moebye, melbourne, kyiv, jerusalem, laquake, kunar, piura, bern, kamchatka, bologna, valencia,
 };
-
+export const palette: Record<string, string> = {
+  spain: '#c8102e', taiwan: '#1f7a8c', hormuz: '#f0662b', tbilisi: '#3b2a6b', moebye: '#f2a03c', melbourne: '#eec52e',
+  kyiv: '#141c3a', jerusalem: '#8dc3ee', laquake: '#f2687a', kunar: '#8f9a4a', piura: '#41b7c9', bern: '#c8102e',
+  kamchatka: '#6b5aa8', bologna: '#1f5fb0', valencia: '#f2b21c',
+};
