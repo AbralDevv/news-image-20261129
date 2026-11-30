@@ -1,122 +1,151 @@
-import { heroes, grid, featured, digest, regionCounts, regionColor, allBadges, counts, utc, numbers, deck, pins } from './stories.ts';
-import { scenes } from './scenes.ts';
-import { mapSVG } from './worldmap.ts';
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-export const T = {
-  date: 52, deck: 11.2, num: 32, artS: 84, artO: 58, hlS: 22, hlO: 16, hlG: 16, gridArt: 48,
-  featArt: 40, map: 130, dig: 10, digLh: 1.02, why: 8.4, body: 10, gbody: 10, row: 12.3,
-};
-const badge = (b: string) => `<span class="bd b${b.slice(0, 4)}">${b}</span>`;
-const chart = (c?: { rows: { k: string; v: string }[]; note: string }) => !c ? '' : `<div class="chart">${c.rows.map((r) => `<span class="cb"><b>${esc(r.k)}</b> <i style="width:${r.v ? Math.max(4, parseFloat(r.v) * 2.4) : 5}px"></i><em>${r.v || '-'}</em></span>`).join('')}<span class="cnote">${esc(c.note)}</span></div>`;
-const heroCard = (s: typeof heroes[0], lead: boolean) => `<article class="hero${lead ? ' lead' : ''}" data-id="${s.id}">
-<div class="art" style="height:${lead ? T.artS : T.artO}px">${scenes[s.scene]({ w: 100, h: 60 })}${s.label ? `<b class="lab">${esc(s.label)}</b>` : ''}</div>
-<div class="kick"><span class="rg" style="color:${regionColor[s.region]}">${s.region}</span> · ${esc(s.city)} · ${esc(s.field)}</div>
-<h2 class="hl">${esc(s.hl)}</h2>
-<p class="bd">${esc(s.body)}</p>
-${chart(s.chart)}
-<p class="why"><b>WHY IT MATTERS</b> ${esc(s.why || '')}</p>
-<div class="foot">${badge(s.badge)}<span class="src">${esc(s.src)}</span></div></article>`;
-const gridCard = (s: typeof grid[0]) => `<article class="card" data-id="${s.id}">
-<div class="art" style="height:${T.gridArt}px">${scenes[s.scene]({ w: 100, h: 60 })}${s.label ? `<b class="lab sm">${esc(s.label)}</b>` : ''}</div>
-<div class="kick sm"><span class="rg" style="color:${regionColor[s.region]}">${s.region}</span> · ${esc(s.city)} · ${esc(s.field)}</div>
-<h3 class="ghl">${esc(s.hl)}</h3><p class="gbd">${esc(s.body)}</p>
-<div class="foot">${badge(s.badge)}<span class="src">${esc(s.src)}</span></div></article>`;
-const ditem = (d: typeof digest[0]) => `<div class="ditem" data-id="${d.id}"><b class="dnum" style="color:${regionColor[d.region]}">${d.id}</b><b class="dcity">${esc(d.city)}</b> ${esc(d.text)} <span class="dsrc">${esc(d.src)}</span></div>`;
-const heroRow = `<section class="hrow"><div class="hgrid">${heroCard(heroes[0], true)}${heroes.slice(1).map((h) => heroCard(h, false)).join('')}</div></section>`;
-const regionStrip = `<div class="rstrip"><b>COUNTED FROM THIS PAGE</b>${regionCounts.map((r) => `<span class="pill" style="background:${regionColor[r.region]}">${r.region} <b>${r.n}</b></span>`).join('')}</div>`;
-const utcStrip = `<div class="ustrip"><b>SUNDAY IN UTC</b>${utc.map(([t, s]) => `<span class="ut"><b>${t}</b> ${esc(s as string)}</span>`).join('')}<span class="come">STILL TO COME: Spain, Davis Cup, Qatar GP</span></div>`;
-const numStrip = `<div class="nums">${numbers.map(([v, l]) => `<div class="nc"><span class="nv">${v}</span><span class="nl">${esc(l as string)}</span></div>`).join('')}</div>`;
-const featuredStrip = `<section class="feat"><div class="fart">${scenes[featured.scene]({ w: 100, h: 60 })}<b class="lab">${esc(featured.label || '')}</b></div><div class="fbody"><div class="kick sm"><span class="rg" style="color:${regionColor[featured.region]}">${featured.region}</span> · ${esc(featured.city)} · ${esc(featured.field)} · FEATURED PICTURE</div><h3 class="fhl">${esc(featured.hl)}</h3><p class="gbd">${esc(featured.body)}</p></div><div class="ffoot">${badge(featured.badge)}<span class="src">${esc(featured.src)}</span></div></section>`;
-const digestBlock = `<section class="dig"><div class="dhead">THE DAY IN BRIEF — 25 MORE STORIES, 15–39 <span>(region-coloured number; no per-line badge)</span></div><div class="dcols"><div class="dcol">${digest.slice(0, 13).map(ditem).join('')}</div><div class="dcol">${digest.slice(13).map(ditem).join('')}</div></div></section>`;
-const mapBlock = `<section class="map"><div class="mhead"><b>WHERE IT HAPPENED</b><span>15 pins · stories 1–14 + Crete</span></div><div class="msvg" style="height:${T.map}px">${mapSVG()}</div></section>`;
-const dateCheck = `<div class="dchk"><b>HOW TO READ THE BADGES</b> <span><b>CONFIRMED</b> = official count / several outlets · <b>OFFICIAL</b> = an authority's word · <b>REPORTED</b> = named outlet / witnesses · <b>CLAIM</b> = one side's word, unverified.</span> <span><b>VOTING</b> = polls still open.</span> <span>Still to come: Spain's result, the Davis Cup final, the Qatar Grand Prix.</span> <span>Spain's and Switzerland's votes were still open when this page was drawn.</span> <span><b>NOT TODAY:</b> the Hormuz blasts of Thu 26 Nov (today's story is a new mine claim); Russia's 1,246-drone claim; Macy's parade Thu; COP31 22 Nov; Kuwait Thu.</span></div>`;
-const foot = `<div class="footbar">${counts.stories} STORIES · ${allBadges.map((b) => `${b.n} ${b.b}`).join(' · ')} · ${counts.pictured} PICTURED + ${counts.brief} IN BRIEF · ${pins.length} MAP PINS · ${counts.regions} REGIONS</div>`;
+import { HEROES, GRID, DIGEST, REGIONS, RCOLOR, regionCounts, badgeCounts, TOTAL } from './stories.ts';
+import { scene } from './scenes.ts';
+import { worldMap } from './worldmap.ts';
 
-export const css = `*{box-sizing:border-box;margin:0;padding:0}body{width:1024px;background:#fbf7ec;color:#141414;font-family:"Noto Serif",Georgia,serif}
-.page{width:1024px;height:1024px;padding:3px 12px 2px;display:flex;flex-direction:column;overflow:hidden}
-.digwrap{flex:1;display:flex;flex-direction:column;min-height:0}
-.top{display:flex;justify-content:space-between;font-size:8.4px;letter-spacing:.4px;border-bottom:2px solid #141414;padding-bottom:1px}
-.top b{letter-spacing:1px}
-.date{font-size:${T.date}px;line-height:1.0;text-align:center;letter-spacing:-.8px}
-.deck{font-size:${T.deck}px;line-height:1.02;text-align:center;font-style:italic;color:#8c1d1d;margin-bottom:1px}
-.nums{display:flex;background:#141b33;color:#fbf7ec;height:${T.num}px;align-items:center}
-.nc{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;border-right:1px solid #3a4468;padding:0 4px}
-.nc:last-child{border:0}
-.nv{font-size:15.5px;font-weight:700;line-height:1}
-.nl{font-size:7.2px;line-height:1.0;text-align:center;color:#e8e4d6;margin-top:1px}
-.hgrid{display:grid;grid-template-columns:minmax(0,1.58fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:2px;align-items:start}
-.hero{min-width:0;border-top:3px solid #141414;display:flex;flex-direction:column}
-.hero .hl{text-align:left;font-size:${T.hlO}px;letter-spacing:-.75px}
-.hero.lead .hl{font-size:${T.hlS}px;letter-spacing:-.55px}
-.hero[data-id="2"] .hl{font-size:16px;letter-spacing:-.75px}
-.hero[data-id="3"] .hl{font-size:17.5px;letter-spacing:-.9px}
-.hero[data-id="4"] .hl{font-size:21px;letter-spacing:-1.5px}
-.hero.lead{border-top:5px solid #8c1d1d;background:#f5eeda;padding:0 3px 3px}
-.art{position:relative;overflow:hidden;background:#e8e1cc;margin-bottom:1px;flex:none}
+// vertical budget knobs (measured, not guessed)
+const K = { heroRow: 294, leadArt: 150, heroArt: 120, gridRow: 137, gridArt: 56, numH: 26, mapH: 130, digH: 10.8 };
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const badge = (b: string) => `<span class="badge b${b.toLowerCase()}">${b}</span>`;
+const art = (a: string, h: number, label: string) =>
+  `<div class="art" style="height:${h}px">${scene(a, 100, h)}<span class="artlb">${label}</span></div>`;
+
+function chart(h: (typeof HEROES)[number]) {
+  if (h.n === 1) return `<div class="chart"><div class="ct">350-SEAT CONGRESS \u00b7 176 FOR A MAJORITY</div>${[['PP 31.5', 78, '#1b3d8f'], ['PSOE 29', 72, '#a5202b'], ['Vox 18', 44, '#8a6d00']].map(([l, p, c]) => `<div class="cr"><span class="cl">${l}</span><span class="cb" style="width:${p}px;background:${c}"></span></div>`).join('')}</div>`;
+  if (h.n === 2) return `<div class="chart"><div class="ct">22 LOCAL POSTS</div>${[['KMT 11', 96, '#0b6b5d'], ['DPP 10', 87, '#1b3d8f'], ['+1 IND', 26, '#8a5a00']].map(([l, p, c]) => `<div class="cr"><span class="cl">${l}</span><span class="cb" style="width:${p}px;background:${c}"></span></div>`).join('')}</div>`;
+  if (h.n === 3) return `<div class="chart"><div class="ct">UNVERIFIED CLAIM \u00b7 KHASAB WATERS</div><div class="crow"><span class="k1">IRGC: 2 tankers hit</span><span class="k2">US: fabrication</span></div></div>`;
+  return `<div class="chart"><div class="ct">TBILISI \u00b7 RALLY FOR THE EU PATH</div><div class="cnote">The crowd fills the avenue below parliament; an EU flag leads the march.</div></div>`;
+}
+
+function heroCard(h: (typeof HEROES)[number]) {
+  const lead = h.n === 1;
+  return `<section class="hero${lead ? ' lead' : ''}" data-card="${h.n}">
+  <div class="hcity"><span class="num" style="color:${RCOLOR[h.region]}">${h.n}</span> ${h.city}<span class="bwrap">${badge(h.badge)}</span></div>
+  ${art(h.art, lead ? K.leadArt : K.heroArt, h.label)}
+  <h2 class="hl"><span>${esc(h.hl[0])}</span><span>${esc(h.hl[1])}</span></h2>
+  ${chart(h)}
+  <p class="hb">${esc(h.body)}</p>
+  <p class="why"><b>WHY IT MATTERS:</b> ${esc(h.why)}</p>
+  <div class="src">${esc(h.src)}</div>
+</section>`;
+}
+
+function gridCard(g: (typeof GRID)[number]) {
+  return `<section class="gc" data-card="${g.n}">
+  <div class="gcity"><span class="num" style="color:${RCOLOR[g.region]}">${g.n}</span> ${g.city}<span class="bwrap">${badge(g.badge)}</span></div>
+  ${art(g.art, K.gridArt, g.label)}
+  <h2 class="hl"><span>${esc(g.hl[0])}</span><span>${esc(g.hl[1])}</span></h2>
+  <p class="gb">${esc(g.body)}</p>
+  <div class="src">${esc(g.src)}</div>
+</section>`;
+}
+
+const dItem = (d: (typeof DIGEST)[number]) =>
+  `<div class="ditem"><span class="dn" style="color:${RCOLOR[d.region]}">${d.n}</span> <b>${esc(d.city)}</b> \u2014 ${esc(d.text)} <span class="ds">\u2014 ${esc(d.src)}</span></div>`;
+
+export function pageHtml(): string {
+  const rc = regionCounts(), bc = badgeCounts();
+  const nums: [string, string][] = [['38.7M', 'Spanish voters eligible'], ['162', 'drones in Ukraine\u2019s night barrage'], ['176', 'seats for a majority in Spain\u2019s Congress'], ['M6.7', 'quake off Kamchatka (13:15 UTC Sat)']];
+  const utc = ['02:06 LA M5.0', '03:00 Taiwan count', '08:00 Spain polls open', '14:00 Davis Cup', '15:47 Cygnus', '19:00 Spain polls close'];
+  const d1 = DIGEST.slice(0, 13), d2 = DIGEST.slice(13);
+  const footer = `${TOTAL} STORIES \u00b7 ${bc.CONFIRMED} CONFIRMED \u00b7 ${bc.OFFICIAL} OFFICIAL \u00b7 ${bc.REPORTED} REPORTED \u00b7 ${bc.CLAIM} CLAIM \u00b7 ${bc.VOTING} VOTING \u00b7 14 PICTURED + 25 IN BRIEF \u00b7 15 MAP PINS \u00b7 10 REGIONS`;
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1024px;height:1024px;background:#f7f2e6;color:#111;font-family:"Noto Serif",Georgia,serif;padding:4px 10px 2px;overflow:hidden}
+.top{display:flex;justify-content:space-between;font-size:8.6px;letter-spacing:.6px;border-bottom:2px solid #111;padding-bottom:1px;font-weight:bold}
+.date{font-size:54px;line-height:.9;letter-spacing:-1.3px;font-weight:bold;margin-top:0}
+.deck{font-style:italic;color:#a5202b;font-size:11.4px;line-height:1.05;margin:0}
+.nums{display:flex;background:#141b33;color:#fff;height:${K.numH}px;align-items:center}
+.ncell{flex:1;text-align:center;border-right:1px solid #3b4468;padding:0 3px}
+.ncell:last-child{border-right:0}
+.nn{font-size:16px;font-weight:bold;line-height:1.0}
+.nl{font-size:7.4px;line-height:1.04;color:#eae4d4}
+.hrow{display:flex;gap:5px;margin-top:1px;height:${K.heroRow}px}
+.hero{background:#fffdf7;border:1px solid #cfc6ae;border-top:3px solid #a5202b;padding:2px 4px 3px;flex:1;display:flex;flex-direction:column;overflow:hidden}
+.hero>*,.gc>*{flex:0 0 auto}
+.hero.lead{flex:0 0 360px;border-top-color:#8f1a20;background:#fffaf0;padding-bottom:1px}
+.hero.lead .hl{margin:2px 0 1px}
+.hcity{font-size:8.8px;line-height:1.0;font-weight:bold;letter-spacing:.6px;margin-bottom:1px;white-space:nowrap;overflow:hidden}
+.num{font-size:11px}
+.bwrap{float:right}
+.art{position:relative;overflow:hidden;border:1px solid #2a2a2a;background:#ddd}
 .art svg{display:block;width:100%;height:100%}
-.lab{position:absolute;left:2px;bottom:2px;background:#141414;color:#fbf7ec;font-size:7.4px;letter-spacing:.7px;padding:0 3px;font-weight:700}
-.lab.sm{font-size:6.6px}
-.kick{font-size:7px;letter-spacing:.4px;font-weight:700;text-transform:uppercase;line-height:1.02;color:#3a3428}
-.kick.sm{font-size:6.4px;letter-spacing:.2px}
-.hl{font-weight:700;line-height:1.0;margin:0 0 1px}
-.hero .bd{font-size:${T.body}px;line-height:1.02}
-.why{font-size:${T.why}px;line-height:1.05;margin-top:1px;color:#222}
-.why b{color:#8c1d1d;letter-spacing:.2px;font-size:7.2px}
-.chart{display:flex;align-items:center;gap:5px;margin-top:1px;flex-wrap:wrap}
-.cb{font-size:7.6px;display:inline-flex;align-items:center;gap:2px}
-.cb b{font-weight:700}
-.cb i{display:inline-block;height:6px;background:#8c1d1d;vertical-align:middle}
-.cb em{font-style:normal;font-weight:700;font-size:7.6px}
-.cnote{font-size:6.2px;letter-spacing:.2px;color:#5a5344;font-weight:700}
-.foot{display:flex;align-items:baseline;gap:3px;margin-top:auto;border-top:1px solid #d3cab2;padding-top:1px}
-.bd{font-size:6.2px;font-weight:700;letter-spacing:.3px;padding:0 2px;color:#fbf7ec;background:#333;white-space:nowrap}
-.bCONF{background:#127a5a}.bOFFI{background:#1d4f8f}.bREPO{background:#8a6a06}.bCLAI{background:#a8240a}.bVOTI{background:#6a3d8f}
-.src{font-size:6.2px;color:#4a4436;line-height:1.02}
-.rstrip{display:flex;align-items:center;gap:3px;margin-top:2px;border-top:1px solid #141414;border-bottom:1px solid #141414;padding:.5px 0;overflow:hidden}
-.rstrip>b{font-size:6.8px;letter-spacing:.3px;white-space:nowrap}
-.pill{font-size:6.4px;color:#fbf7ec;padding:0 2.5px;letter-spacing:.1px;font-weight:700;white-space:nowrap}
-.ustrip{display:flex;align-items:center;gap:4px;font-size:7.4px;padding:.5px 0;border-bottom:1px solid #141414;color:#222;overflow:hidden}
-.ustrip>b{font-size:6.8px;letter-spacing:.3px;white-space:nowrap}
-.ut b{color:#8c1d1d}
-.come{margin-left:auto;font-weight:700;font-size:7px;color:#1d4f8f;white-space:nowrap}
-.ggrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:2px}
-.card{min-width:0;border-top:2px solid #141414;padding-top:0;display:flex;flex-direction:column}
-.ghl{font-size:${T.hlG}px;line-height:1.0;font-weight:700;margin:0 0 1px;letter-spacing:-.8px}
-.gbd{font-size:${T.gbody}px;line-height:1.0}
-.card .foot{margin-top:1px}
-.feat{display:flex;gap:6px;margin-top:3px;border-top:2px solid #141414;border-bottom:1px solid #141414;padding:1px 0;align-items:center}
-.fart{width:168px;height:${T.featArt}px;position:relative;overflow:hidden;flex:none}
-.fbody{flex:1;min-width:0}
-.fhl{font-size:15px;line-height:1.0;font-weight:700;margin:0 0 1px;letter-spacing:-.8px}
-.ffoot{width:100px;flex:none;display:flex;flex-direction:column;gap:1px;align-items:flex-start}
-.dig{flex:1;display:flex;flex-direction:column;min-height:0;margin-top:2px;border-top:2px solid #141414;padding-top:1px}
-.dhead{font-size:7.8px;font-weight:700;letter-spacing:.4px;margin-bottom:1px}
-.dhead span{font-weight:400;letter-spacing:0;color:#4a4436}
-.dcols{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 10px;min-height:0}
-.dcol{display:flex;flex-direction:column;justify-content:space-between;min-width:0}
-.ditem{font-size:${T.dig}px;line-height:1.05;color:#111111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0;border-bottom:1px dotted #d6cdb5;flex:1 1 0;display:flex;align-items:center;min-height:9px}
-.dnum{font-size:11px;line-height:1;font-weight:700;margin-right:2px}
-.dcity{color:#111111}
-.dsrc{color:#444444;font-size:8px}
-.map{margin-top:2px;border-top:2px solid #141414;padding-top:0}
-.mhead{display:flex;justify-content:space-between;font-size:6.8px;letter-spacing:.3px}
-.msvg{width:100%;overflow:hidden}
-.dchk{font-size:7.4px;line-height:1.1;color:#222;border-top:1px solid #141414;margin-top:1px;padding-top:1px}
-.footbar{font-size:7px;font-weight:700;letter-spacing:.3px;text-align:center;border-top:2px solid #141414;margin-top:1px;padding-top:1px}
-`;
-
-const measure = `<script>window.addEventListener('load',()=>{const R=e=>{const b=e.getBoundingClientRect();return[Math.round(b.width*10)/10,Math.round(b.height*10)/10,Math.round(b.top*10)/10]};
-const LH=e=>parseFloat(getComputedStyle(e).lineHeight)||parseFloat(getComputedStyle(e).fontSize)*1.2;
-const lines=e=>{const r=document.createRange();r.selectNodeContents(e);const rs=[...r.getClientRects()].filter(x=>x.width>1);const tops=[...new Set(rs.map(x=>Math.round(x.top)))];const cw=e.getBoundingClientRect().width;const fills=tops.map(tp=>Math.max(...rs.filter(x=>Math.round(x.top)===tp).map(x=>x.width))/cw*100);return{n:tops.length,maxw:Math.max(...rs.map(x=>x.width)),fills:fills.map(f=>+f.toFixed(1))}};
-const sec={};for(const c of ['top','date','deck','nums','hrow','rstrip','ustrip','ggrid','feat','dig','map','dchk','footbar'])sec[c]=R(document.querySelector('.'+c));
-const m={scroll:document.documentElement.scrollHeight,bodyW:R(document.body)[0],sec,hero:[...document.querySelectorAll('.hero')].map(e=>{const h=e.querySelector('.hl'),l=lines(h);return{id:e.dataset.id,box:R(e),hlLines:l.n,fill:+(l.maxw/R(h)[0]*100).toFixed(1),fills:l.fills}}),grid:[...document.querySelectorAll('.card')].map(e=>{const h=e.querySelector('.ghl'),b=e.querySelector('.gbd'),l=lines(h);return{id:e.dataset.id,box:R(e),hlLines:l.n,fill:+(l.maxw/R(h)[0]*100).toFixed(1),fills:l.fills,bodyLines:lines(b).n}}),featLines:lines(document.querySelector('.fhl')).n,dig:[...document.querySelectorAll('.ditem')].map(e=>({id:+e.dataset.id,over:e.scrollWidth-e.clientWidth})),map:R(document.querySelector('.msvg')),foot:R(document.querySelector('.footbar')),date:R(document.querySelector('.date'))};
-document.getElementById('M').textContent='MEASURE'+JSON.stringify(m)+'END';});</script>`;
-
-export function buildPage(): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body><div class="page">
-<div class="top"><b>THE WORLD IN ONE DAY — SUNDAY BROADSHEET</b><span>40 DATED STORIES · 10 REGIONS · 15 SCENES · ALL FROM SUNDAY 29 NOVEMBER 2026</span></div>
-<div class="date">Sunday 29 November 2026</div><div class="deck">${esc(deck)}</div>
-${numStrip}${heroRow}${regionStrip}${utcStrip}
-<div class="ggrid">${grid.map(gridCard).join('')}</div>
-${featuredStrip}${digestBlock}${mapBlock}${dateCheck}${foot}</div><div id="M"></div>${measure}</body></html>`;
+.artlb{position:absolute;left:0;bottom:0;background:#111;color:#fff;font-size:7px;font-weight:bold;letter-spacing:.4px;padding:0 3px}
+.hl{text-align:left;font-weight:bold;letter-spacing:-.2px}
+.hero .hl{font-size:16.2px;line-height:.98;margin:2px 0 2px;min-height:32px}
+.hero.lead .hl{font-size:20.4px;line-height:.98;min-height:40px}
+.hl span{display:block;width:max-content;white-space:nowrap}
+.chart{margin:0 0 1px;border-top:1px solid #ded6bf;border-bottom:1px solid #ded6bf;padding:1px 0}
+.ct{font-size:6.8px;letter-spacing:.3px;font-weight:bold;color:#444}
+.cr{display:flex;align-items:center;gap:3px;height:6.4px}
+.cl{font-size:7px;width:36px;font-weight:bold}
+.cb{height:5px;display:block}
+.crow{display:flex;gap:3px;font-size:7.4px;font-weight:bold;margin-top:1px}
+.k1{background:#a5202b;color:#fff;padding:0 3px}
+.k2{background:#141b33;color:#fff;padding:0 3px}
+.cnote{font-size:7.6px;line-height:1.12;color:#333}
+.hb{font-size:10px;line-height:1.05;margin-bottom:2px;max-height:34px;overflow:hidden}
+.why{font-size:8.6px;line-height:1.08;background:#f0e9d6;padding:1px 3px;border-left:2px solid #a5202b;margin-bottom:2px;max-height:23px;overflow:hidden}
+.badge{font-size:6.6px;font-weight:bold;letter-spacing:.3px;padding:0 3px;color:#fff;white-space:nowrap;vertical-align:1px}
+.bconfirmed{background:#0b6b5d}.bofficial{background:#1b3d8f}.breported{background:#7a2f8f}.bclaim{background:#a5202b}.bvoting{background:#b06a00}
+.hero.lead .src{font-size:6.2px;line-height:1.0}
+.src{font-size:6.6px;line-height:1.1;color:#3a3a3a;margin-top:auto}
+.rstrip{display:flex;align-items:center;gap:3px;margin-top:2px;border-top:1px solid #111;border-bottom:1px solid #111;padding:0;font-size:7.8px}
+.rstrip b{font-size:7px;letter-spacing:.4px}
+.pill{border:1px solid #888;padding:0 2px;font-size:7px;font-weight:bold;white-space:nowrap}
+.utc{display:flex;justify-content:space-between;font-size:8.2px;font-weight:bold;background:#ece3cd;padding:1px 5px;margin-top:1px}
+.utc i{font-style:normal;color:#a5202b}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:1fr 1fr;gap:4px;margin-top:2px;height:${K.gridRow * 2 + 4}px}
+.gc{background:#fffdf7;border:1px solid #cfc6ae;padding:2px 3px 2px;display:flex;flex-direction:column;overflow:hidden}
+.gcity{font-size:7.6px;line-height:1.0;font-weight:bold;letter-spacing:.3px;margin-bottom:1px;white-space:nowrap;overflow:hidden}
+.gc .hl{font-size:16px;line-height:.98;letter-spacing:-.5px;margin:2px 0 1px;min-height:31px}
+.gb{font-size:10px;line-height:1.05;max-height:21px;overflow:hidden;margin-bottom:1px}
+.dhead{font-size:8.8px;font-weight:bold;letter-spacing:.4px;margin:1px 0 1px;border-bottom:2px solid #111;padding-bottom:1px}
+.dcols{display:flex;gap:14px}
+.dcol{flex:1}
+.ditem{font-size:10.2px;line-height:${K.digH}px;height:${K.digH}px;color:#111;border-bottom:1px dotted #cdc4ac;white-space:nowrap;overflow:hidden}
+.dn{font-weight:bold;font-size:11.2px}
+.ds{color:#444}
+.bottom{display:flex;gap:7px;margin-top:1px}
+.mapw{flex:1}
+.mapt{font-size:8px;font-weight:bold;letter-spacing:.4px;margin-bottom:1px}
+.mapbox{height:${K.mapH}px;border:1px solid #8d9a7c;overflow:hidden}
+.mapbox svg{display:block;width:100%;height:100%}
+.dcheck{flex:0 0 400px;border:1px solid #111;padding:2px 5px;font-size:7.4px;line-height:1.14}
+.dcheck h3{font-size:8.4px;letter-spacing:.4px;margin-bottom:1px}
+.leg span{font-size:7px;margin-right:4px}
+.excl{margin-top:2px;border-top:1px solid #111;padding-top:1px}
+.excl .eh{font-size:9.4px;font-weight:bold;letter-spacing:.3px;color:#a5202b;margin-bottom:1px}
+.excl ul{list-style:none}
+.excl li{font-size:9.2px;line-height:1.16;padding-left:9px;text-indent:-9px;white-space:nowrap;overflow:hidden}
+.excl li:before{content:"\u2022 ";color:#a5202b;font-weight:bold}
+.foot{margin-top:1px;border-top:2px solid #111;padding-top:1px;font-size:7.6px;font-weight:bold;letter-spacing:.3px;display:flex;justify-content:space-between}
+</style></head><body>
+<div class="top"><span>THE WORLD IN ONE DAY \u2014 SUNDAY BROADSHEET</span><span>${TOTAL} DATED STORIES \u00b7 10 REGIONS \u00b7 14 SCENES \u00b7 ALL FROM SUNDAY 29 NOVEMBER 2026</span></div>
+<div class="date">Sunday 29 November 2026</div>
+<div class="deck">Spain votes in a snap election \u2014 Taiwan\u2019s final count keeps Taipei blue, doubles DPP map \u2014 Iran claims two tankers mined off Hormuz</div>
+<div class="nums">${nums.map(([n, l]) => `<div class="ncell"><div class="nn">${n}</div><div class="nl">${l}</div></div>`).join('')}</div>
+<div class="hrow">${HEROES.map(heroCard).join('')}</div>
+<div class="rstrip"><b>COUNTED FROM THIS PAGE</b>${REGIONS.map(r => `<span class="pill" style="color:${RCOLOR[r]}">${r} ${rc[r]}</span>`).join('')}</div>
+<div class="utc"><span>SUNDAY IN UTC: ${utc.join(' \u00b7 ')}</span><span><i>STILL TO COME:</i> Spain, Davis Cup, Qatar GP</span></div>
+<div class="grid">${GRID.map(gridCard).join('')}</div>
+<div class="dhead">THE DAY IN BRIEF \u2014 25 MORE STORIES, 15\u201339 (region-coloured number; no per-line badge)</div>
+<div class="dcols"><div class="dcol">${d1.map(dItem).join('')}</div><div class="dcol">${d2.map(dItem).join('')}</div></div>
+<div class="bottom">
+ <div class="mapw"><div class="mapt">WHERE IT HAPPENED \u2014 15 pins, stories 1-14 + Crete</div><div class="mapbox">${worldMap()}</div></div>
+ <div class="dcheck"><h3>DATE CHECK \u2014 WHAT THIS PAGE IS</h3>
+  <div class="leg"><span><b>CONFIRMED</b> = official count</span><span><b>OFFICIAL</b> = authority\u2019s word</span><span><b>REPORTED</b> = named outlet</span><span><b>CLAIM</b> = one side, unverified</span><span><b>VOTING</b> = polls still open</span></div>
+  <div>Still to come: Spain\u2019s result, the Davis Cup final, the Qatar Grand Prix. Spain\u2019s and Switzerland\u2019s votes were still open when this page was drawn.</div>
+  <div class="excl"><div class="eh">NOT TODAY \u2014 NOT SUNDAY NEWS:</div><ul>
+   <li>Hormuz blasts, Thu 26 Nov \u2014 today\u2019s story is a NEW mine claim</li>
+   <li>Russia\u2019s 1,246-drone claim \u2014 earlier week, not this barrage</li>
+   <li>Macy\u2019s parade \u2014 Thursday 26 Nov</li>
+   <li>COP31 \u2014 opened 22 Nov, not Sunday</li>
+   <li>Kuwait \u2014 Thursday 26 Nov</li>
+   <li>Brentford 4\u20130 Man Utd \u2014 played Sat 28 Nov</li>
+   <li>Honduras bus crash \u2014 Sat 28 Nov</li>
+  </ul></div>
+ </div>
+</div>
+<div class="foot"><span>${footer}</span><span>LEGEND: CONFIRMED / OFFICIAL / REPORTED / CLAIM / VOTING</span></div>
+</body></html>`;
 }

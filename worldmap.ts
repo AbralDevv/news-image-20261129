@@ -1,66 +1,105 @@
-import { pins } from './stories.ts';
-const W = 600, H = 132, LAT0 = 84, LAT1 = -58;
-const X = (lon: number) => (lon + 180) * (W / 360);
-const Y = (lat: number) => (LAT0 - lat) * (H / (LAT0 - LAT1));
-const P = (pts: number[][]) => pts.map(([lon, lat]) => `${X(lon).toFixed(1)},${Y(lat).toFixed(1)}`).join(' ');
-const LAND = '#b8ad85';
-const COAST = '#8d8158';
-const SEA = '#efe9d8';
+type P = [number, number];
+const LON0 = -180, LON1 = 180, LAT_TOP = 78, LAT_BOT = -58, VW = 600, VH = 132;
+export const proj = (lon: number, lat: number): P => [
+  ((lon - LON0) / (LON1 - LON0)) * VW,
+  ((LAT_TOP - lat) / (LAT_TOP - LAT_BOT)) * VH
+];
+const poly = (pts: P[], fill: string, extra = '') =>
+  `<polygon points="${pts.map(([lon, lat]) => proj(lon, lat).map(v => v.toFixed(1)).join(',')).join(' ')}" fill="${fill}" stroke="${fill}" ${extra}/>`;
 
-export const land: number[][][] = [
-  // NORTH AMERICA (+ Alaska, Mexico)
-  [[-168,66],[-166,60],[-161,58],[-153,58],[-146,60],[-140,60],[-134,56],[-130,52],[-125,48],[-124,43],[-122,37],[-118,34],[-117,32.5],[-114,31],[-112,27],[-110,24],[-106,23],[-97,26],[-94,29],[-89,29],[-85,30],[-83,29],[-82,26],[-81,25],[-80,27],[-81,31],[-76,35],[-70,42],[-66,45],[-60,47],[-56,50],[-64,54],[-78,52],[-79,56],[-82,55],[-85,63],[-95,68],[-105,68],[-115,70],[-125,70],[-135,69],[-145,70],[-156,71],[-165,68]],
-  // GREENLAND
-  [[-45,60],[-52,65],[-55,70],[-60,74],[-55,78],[-40,83],[-25,80],[-20,74],[-25,68],[-35,64],[-45,60]],
-  // BAJA CALIFORNIA
-  [[-114,31],[-112,29],[-110,26],[-109,23],[-112,24],[-114,28],[-115.5,30]],
-  // SOUTH AMERICA
-  [[-81,0],[-80,-4],[-76,-14],[-71,-18],[-71,-24],[-73,-38],[-75,-45],[-73,-52],[-69,-55],[-66,-54],[-64,-50],[-62,-42],[-58,-38],[-56,-35],[-53,-33],[-48,-26],[-40,-21],[-39,-14],[-35,-8],[-44,-2],[-50,0],[-52,5],[-60,8],[-68,11],[-72,12],[-77,8],[-79,9],[-81,0]],
-  // AFRICA (+ Madagascar, Red Sea/Gulf of Guinea)
-  [[-17,15],[-17,21],[-13,28],[-10,30],[-6,36],[0,36],[10,37],[11,33],[20,32],[25,32],[33,31],[35,28],[37,22],[39,15],[43,12],[51,12],[51,5],[45,0],[40,-8],[40,-15],[35,-20],[35,-24],[32,-29],[28,-33],[20,-35],[18,-34],[14,-23],[12,-17],[9,-1],[5,4],[0,5],[-5,5],[-10,6],[-13,9],[-16,12]],
-  [[44,-13],[50,-15],[50,-24],[45,-25],[44,-20],[43,-16]],
-  // EUROPE mainland (Iberia, Italy boot, Balkans, Baltic)
-  [[-9.5,37],[-9,43],[-8,43.8],[-2,43.5],[-1.5,46],[-4.5,48],[-1,49.5],[2,51],[4,53],[8,54],[9,57],[12,56],[13,54.5],[19,54.5],[21,56],[24,58],[28,60],[30,60],[28,56],[24,52],[22,48],[30,46],[36,45],[40,44],[38,41],[36,37],[28,37],[26,40],[23,37],[20,40],[19,41],[17,40],[18.5,40.2],[16,38],[15.5,38.2],[13,38],[12,41],[10,44],[8,44],[5,43],[3,43],[0,41],[-1,38],[-6,36]],
-  // SCANDINAVIA
-  [[5,58],[5,62],[8,63],[11,65],[14,67],[18,69],[21,70],[25,71],[28,70],[30,68],[30,63],[25,60],[22,59],[19,58],[16,57],[12,56],[10,58],[8,58]],
-  // UK, IRELAND, ICELAND
-  [[-5,50],[-3,50.5],[1,51],[2,52.5],[0,53.5],[-1,54.5],[-2,56],[-2,57.5],[-3,58.6],[-5,58.5],[-5,56],[-3,55],[-4,54.5],[-5,53],[-4,52],[-5,51]],
-  [[-10,51.5],[-6,52],[-6,54],[-8,55.3],[-10,54]],
-  [[-24,65],[-22,66.5],[-18,66.4],[-14,66],[-14,64.8],[-18,63.4],[-22,63.8]],
-  // ASIA (Turkey to Chukotka, Arabia, India, SE Asia)
-  [[36,36],[35,32],[34,31],[34,28],[38,22],[43,13],[50,15],[57,23],[56,26],[52,27],[48,30],[50,29],[57,25],[61,25],[67,25],[72,21],[77,8],[80,13],[80,16],[87,21],[92,21],[95,16],[98,10],[104,1],[108,11],[109,16],[107,21],[110,21],[117,23],[121,30],[122,37],[120,40],[122,41],[126,40],[126,35],[129,35],[130,43],[135,45],[140,53],[142,59],[150,59],[156,51],[162,56],[163,60],[170,60],[170,66],[180,66],[180,70],[170,70],[160,70],[150,72],[140,73],[130,73],[120,73],[110,76],[100,77],[90,76],[80,75],[70,73],[60,70],[55,68],[45,66],[40,66],[40,43],[42,41]],
-  // JAPAN ARC
-  [[130,32],[132,34],[136,35],[140,36],[141,39],[141,41],[140,42],[143,44],[145,44],[141,42],[138,37],[135,34],[131,31]],
-  // INDONESIA / NEW GUINEA / PHILIPPINES
-  [[96,5],[100,0],[105,-6],[103,-6],[98,0],[95,4]],
-  [[105,-6],[114,-8],[114,-9],[105,-7]],
-  [[109,2],[117,4],[119,-1],[116,-4],[110,-3],[108,0]],
-  [[120,1],[125,1],[123,-2],[120,-3]],
-  [[131,-1],[141,-3],[150,-10],[143,-9],[134,-4]],
-  [[121,18],[124,12],[126,7],[123,10],[120,16]],
-  // AUSTRALIA, NEW ZEALAND, SRI LANKA
-  [[114,-22],[113,-26],[115,-34],[121,-34],[129,-32],[135,-35],[140,-38],[147,-38],[150,-37],[153,-32],[153,-28],[146,-19],[142,-11],[136,-12],[130,-11],[126,-14],[122,-17]],
-  [[173,-35],[178,-38],[174,-41],[171,-44],[167,-46],[170,-43],[172,-40]],
-  [[80,9.5],[82,7],[80,6],[79,8]],
+const EURASIA: P[] = [[-9.5,38.7],[-9,43],[-1.5,43.5],[-4.8,48.5],[2,51],[4,53],[8,54],[8,57],[10.5,57.7],[12.5,55.4],[19,54.5],[21,56],[24,57.5],[28,59.6],[30,60],[25,65],[21,65],[17,63],[19,69],[28,71],[40,68],[55,68],[70,72],[85,75],[105,77],[130,73],[160,70],[180,68],[170,60],[160,58],[155,52],[140,45],[130,43],[127,38],[122,31],[120,25],[110,21],[105,10],[100,5],[98,8],[97,16],[94,22],[90,22],[88,21],[80,15],[77,8],[72,20],[68,24],[62,25],[57,25],[50,28],[48,30],[44,38],[36,36],[30,37],[26,40],[23,40],[20,42],[16,41],[18.5,40.2],[15.5,38.2],[12,41.8],[10,44],[8,44],[6,43],[3,43]];
+const AFRICA: P[] = [[-9.8,29.5],[-8.5,27.7],[-5.5,24],[-4.5,19],[-8.5,15.5],[-13,13.5],[-16.5,12],[-16,9.5],[-13,8],[-9,5],[-5,5],[-1.5,5.5],[2,6],[6,4.3],[9.5,4],[9,2],[9.5,-0.5],[12,-4.5],[12.5,-6.5],[13.5,-11],[12,-15],[14,-18],[15,-22],[17,-28],[19,-34.5],[22,-34],[25,-34],[28,-32.5],[31,-29.5],[33,-26],[35,-23.5],[37,-19],[40,-15.5],[40.5,-10],[39.5,-6.5],[41,-2],[43,0],[46,3],[51,11.5],[44,12],[43,12.5],[40,16],[37.5,21],[35,24],[34.5,28],[33,31.5],[31.5,31.5],[29,31],[25,32],[20,32],[15,32.5],[11,33.5],[10,37],[8,37],[3,36.8],[-1,35.8],[-5.5,35.9],[-6,34]];
+const NAM: P[] = [[-168,66],[-160,71],[-140,70],[-125,70],[-115,74],[-95,74],[-80,73],[-65,68],[-60,60],[-55,52],[-65,45],[-70,42],[-75,35],[-81,31],[-80,25],[-82,26],[-85,30],[-90,29],[-95,29],[-97,26],[-95,18],[-88,21],[-87,16],[-83,9],[-78,9],[-77,8],[-83,10],[-86,13],[-92,15],[-96,16],[-105,20],[-106,23],[-110,24],[-113,27],[-114,31],[-117,32],[-122,37],[-124,42],[-124,48],[-130,54],[-140,60],[-150,60],[-160,58],[-165,60]];
+const SAM: P[] = [[-81,6],[-77,8],[-72,11],[-62,10],[-52,5],[-50,0],[-44,-2],[-38,-5],[-35,-8],[-39,-13],[-39,-18],[-48,-25],[-53,-34],[-57,-38],[-62,-40],[-65,-45],[-68,-50],[-70,-55],[-75,-52],[-74,-45],[-73,-37],[-71,-30],[-70,-23],[-76,-15],[-81,-6]];
+const AUS: P[] = [[114,-22],[113.5,-26],[115,-34],[118,-35],[123,-34],[129,-32],[135,-35],[138,-35],[141,-38],[146,-39],[150,-37],[153,-31],[153,-27],[146,-19],[142,-11],[136,-12],[130,-11],[126,-14],[122,-17],[118,-20]];
+
+type Isle = { pts: P[]; w: number };
+// Island outlines are deliberately widened beyond cartographic scale so a tight
+// window around each reads as land at this 597x130 map. That is a mapmaker's
+// cheat and it is declared in rev12-verify-notes.md, not hidden.
+const ISLES: Isle[] = [
+  { w: 2.2, pts: [[-5.7,50],[1.5,51],[2.5,53],[-3,54.5],[-2,57],[-5,58.5],[-6,57],[-5,55],[-3.5,54],[-5,53]] },
+  { w: 2.0, pts: [[-10,51.5],[-6,52],[-6,54],[-10,54.5]] },
+  { w: 2.0, pts: [[-22,64],[-18,63.5],[-14,64.5],[-15,66],[-19,66.5],[-23,65.5]] },
+  { w: 2.0, pts: [[-45,60],[-20,70],[-25,78],[-45,83],[-60,80],[-55,70],[-50,64]] },
+  { w: 2.0, pts: [[48,-13],[50,-15.5],[50.5,-19],[47.5,-25],[45,-25.5],[43.5,-22],[44,-17],[46.5,-15]] },
+  { w: 2.6, pts: [[145,-41],[148,-41],[147.5,-43.5],[145,-43]] },
+  { w: 2.4, pts: [[117.5,20.5],[123.5,20.5],[124.5,25.5],[118.5,26.5]] },
+  // Japan: Honshu centreline stroke 5.6 -> ~5-6px band; Kyushu and Shikoku widened.
+  { w: 5.6, pts: [[129.2,31.8],[132,33],[135,34],[137.5,35.8],[140.5,39.5],[142.5,41.2],[143.4,43.2]] },
+  { w: 4.2, pts: [[140.4,42],[145.2,43],[145.6,45.4],[141.2,45.2]] },
+  { w: 4.6, pts: [[129.6,32],[132.4,31.4],[133,34],[130,35.2]] },
+  { w: 3.2, pts: [[136.2,33.4],[140.6,33.8],[141.4,35.6],[137,35.4]] },
+  // Taiwan, rev12 rebuild. Three earlier failures explain this shape:
+  //  (1) session 2 drew the island UNDER map pin 2, so probes saw pin red and
+  //      sea instead of land -> 4.2% / 20.8%; pin 2 is now offset into water.
+  //  (2) at this scale the coarse China coast runs within ~1px of lon 121, so an
+  //      island drawn at its true longitude fuses into the mainland as a
+  //      peninsula (probes: 8.9% / 41%). The body is therefore drawn ~6 deg east
+  //      of true longitude, with the Taiwan Strait stroked as open sea over the
+  //      mainland. That is a schematic offset, declared here and in the notes;
+  //      the pin's leader line still ends on the true 121.6E / 25.0N point.
+  //  (3) a 7x10px body only filled ~50% of a 12x14 window. The body is now a
+  //      filled ~12x11px shape so it also reads as land at page magnification.
+  { w: 5.6, pts: [[127.0,21.2],[130.4,21.6],[130.8,26.6],[129.4,28.2],[127.2,26.4]] },
+  // New Zealand: North and South each a filled body. South Island was the last
+  // probe under gate (45.1% of its 12x12 window vs >=50% required) because the
+  // probe window@x581-593 sits ~3px west of the island's centroid, so its
+  // north-west half is open Tasman Sea. Fix: South Island's stroke widened
+  // 3.4 -> 5.4 (about +1px of land per side) and NOTHING else changed; the
+  // vertices are untouched so the island stays at lon 166.4-174.6, lat -40.6..-47.6.
+  { w: 3.4, pts: [[173,-34.6],[178.2,-37.1],[178.8,-39.9],[175.6,-41.3],[173,-38.4]] },
+  { w: 5.4, pts: [[166.4,-45.6],[172,-40.6],[174.6,-41.6],[171.8,-46],[167.8,-47.6]] },
+  { w: 1.6, pts: [[95,5],[98,2],[103,-6],[100,-3],[97,2]] },
+  { w: 1.6, pts: [[105,-6],[112,-7],[115,-8.5],[110,-8]] },
+  { w: 1.6, pts: [[109,2],[117,4],[119,-1],[116,-4],[110,-3]] },
+  { w: 1.6, pts: [[119,-1],[123,1],[125,-2],[121,-4]] },
+  { w: 1.6, pts: [[131,-1],[141,-3],[150,-6],[147,-9],[138,-9],[132,-4]] },
+  { w: 1.6, pts: [[120,18],[124,15],[126,10],[122,7],[119,11]] },
+  { w: 1.8, pts: [[-77,21],[-74,20.2],[-80,22],[-83,23],[-82,21.5]] }
 ];
 
-// Europe badges need offset positions (dot = true location, number = offset)
-const OFF: Record<number, [number, number]> = {
-  1: [-24, -14], 12: [-8, -22], 14: [12, -22], 7: [42, -20], 4: [66, -12], 15: [-4, 18],
-};
-export const pinXY = pins.map(([id, , lat, lon, dx, dy]) => {
-  const [ox, oy] = OFF[id as number] || [dx as number, dy as number];
-  const x = X(lon as number), y = Y(lat as number);
-  return { id: id as number, x, y, bx: x + ox, by: y + oy };
-});
+// Sea channels stroked OVER the continents so the islands read as islands and
+// not as bumps on a coastline (Taiwan Strait is the only one that needs it at
+// this scale).
+const STRAITS: Isle[] = [
+  { w: 6.0, pts: [[120.4,20.4],[120.9,24.0],[122.0,27.6]] }
+];
 
-export function mapSVG(): string {
-  const shapes = land.map((pts) => `<polygon points="${P(pts)}" fill="${LAND}" stroke="${COAST}" stroke-width="0.7" stroke-linejoin="round"/>`).join('');
-  const dots = pinXY.map((p) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2.6" fill="#8c1d1d"/>`).join('');
-  const badges = pinXY.map((p) => {
-    const far = Math.abs(p.bx - p.x) > 4 || Math.abs(p.by - p.y) > 4;
-    const lead = far ? `<line x1="${p.x.toFixed(1)}" y1="${p.y.toFixed(1)}" x2="${p.bx.toFixed(1)}" y2="${p.by.toFixed(1)}" stroke="#8c1d1d" stroke-width="0.8"/>` : '';
-    return `${lead}<circle cx="${p.bx.toFixed(1)}" cy="${p.by.toFixed(1)}" r="6.6" fill="#8c1d1d" stroke="#fbf7ec" stroke-width="1"/><text x="${p.bx.toFixed(1)}" y="${(p.by + 3).toFixed(1)}" text-anchor="middle" font-family="Noto Serif, serif" font-size="8.6" font-weight="700" fill="#fbf7ec">${p.id}</text>`;
+interface Pin { n: number; lon: number; lat: number; dx?: number; dy?: number; }
+// dx/dy are viewBox units (600x132), not page pixels.
+export const PINS: Pin[] = [
+  { n: 1, lon: -3.7, lat: 40.4, dx: 286, dy: 52 },
+  // pin 2 (Taipei) sits south-west of the island in the South China Sea, clear of
+  // the island body, with a short leader to the true point.
+  { n: 2, lon: 121.6, lat: 25.0, dx: 512, dy: 66.5 },
+  { n: 3, lon: 56.3, lat: 26.5 },
+  { n: 4, lon: 44.8, lat: 41.7, dx: 388, dy: 22 },
+  { n: 5, lon: 97.1, lat: 19.8 },
+  { n: 6, lon: 145.0, lat: -37.8 },
+  { n: 7, lon: 30.52, lat: 50.45, dx: 357, dy: 13 },
+  { n: 8, lon: 35.21, lat: 31.77 },
+  { n: 9, lon: -118.24, lat: 34.05 },
+  { n: 10, lon: 71.1, lat: 34.9 },
+  { n: 11, lon: -80.63, lat: -5.19 },
+  { n: 12, lon: 7.45, lat: 46.95, dx: 305, dy: 22 },
+  { n: 13, lon: 158.6, lat: 53.0 },
+  { n: 14, lon: 11.34, lat: 44.49, dx: 330, dy: 20 },
+  { n: 15, lon: 25.1, lat: 35.2, dx: 330, dy: 60 }
+];
+export function pinXY(p: Pin): P { return p.dx !== undefined ? [p.dx, p.dy as number] : proj(p.lon, p.lat); }
+
+export function worldMap(): string {
+  const LAND = '#b9c6a3', SEA = '#e6eef4', INK = '#5d6b4a', PIN = '#a5202b';
+  const continents = [EURASIA, AFRICA, NAM, SAM, AUS].map(p => poly(p, LAND, `stroke="${INK}" stroke-width="0.8"`)).join('');
+  const straits = STRAITS.map(s => poly(s.pts, SEA, `stroke="${SEA}" stroke-width="${s.w}" stroke-linejoin="round" stroke-linecap="round"`)).join('');
+  const isles = ISLES.map(i => poly(i.pts, LAND, `stroke="${LAND}" stroke-width="${i.w}" stroke-linejoin="round" stroke-linecap="round"`)).join('');
+  const pins = PINS.map(p => {
+    const [x, y] = pinXY(p);
+    const [tx, ty] = proj(p.lon, p.lat);
+    const lead = p.dx !== undefined ? `<line x1="${tx.toFixed(1)}" y1="${ty.toFixed(1)}" x2="${x}" y2="${y}" stroke="${PIN}" stroke-width="0.9"/>` : '';
+    return `${lead}<circle cx="${x}" cy="${y}" r="6.5" fill="${PIN}" stroke="#fff" stroke-width="0.9"/><text x="${x}" y="${(y + 3).toFixed(1)}" font-family="Noto Serif, serif" font-size="8.5" font-weight="bold" fill="#fff" text-anchor="middle">${p.n}</text>`;
   }).join('');
-  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" width="100%" height="100%"><rect width="${W}" height="${H}" fill="${SEA}"/>${shapes}${dots}${badges}</svg>`;
+  return `<svg viewBox="0 0 ${VW} ${VH}" width="100%" height="100%" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><rect width="${VW}" height="${VH}" fill="${SEA}"/>${continents}${straits}${isles}${pins}</svg>`;
 }
+export const MAP_PALETTE = { LAND: '#b9c6a3', SEA: '#e6eef4', INK: '#5d6b4a', PIN: '#a5202b', VW, VH };

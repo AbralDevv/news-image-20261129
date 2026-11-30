@@ -1,71 +1,122 @@
-export type Badge='CONFIRMED'|'OFFICIAL'|'REPORTED'|'CLAIM'|'VOTING';
-export type Region='EUROPE'|'E. EUROPE'|'MIDDLE EAST'|'S. ASIA'|'E. ASIA'|'SE ASIA'|'OCEANIA'|'N. AMERICA'|'LATAM'|'CAUCASUS';
-export type Story={id:number;region:Region;badge:Badge;city:string;field:string;scene:string;label?:string;hl:string;body:string;why?:string;src:string;chart?:{rows:{k:string;v:string}[];note:string}};
-export type DItem={id:number;region:Region;city:string;text:string;src:string};
-const rows=(s:string)=>{if(!s)return undefined;const p=s.split(';');return{note:p[0],rows:p.slice(1).map(x=>{const [k,v]=x.split(':');return{k,v:v||''}})}};
-const S=(t:string):Story=>{const a=t.split('|');return{id:+a[0],region:a[1] as Region,badge:a[2] as Badge,city:a[3],field:a[4],scene:a[5],label:a[6],hl:a[7],body:a[8],why:a[9]||undefined,src:a[10],chart:rows(a[11]||'')}};
-export const heroes:Story[]=[
-'1|EUROPE|VOTING|Madrid|ELECTION|spain|350 SEATS|Spain votes in snap poll; far right may decide|38.7 million voters pick 350 Congress seats (176 for a majority) from 08:00 to 19:00 UTC. Polls put PP at 31.5%, PSOE 29% and Vox 18%.|PP-Vox pact would put the far right in government for the first time since Franco.|El Pais - Reuters - Spanish Interior Ministry|350-SEAT CONGRESS - 176 FOR A MAJORITY;PP:31.5;PSOE:29;Vox:18;Others:',
-'2|E. ASIA|CONFIRMED|Taipei|LOCAL ELECTION|taiwan|22 LOCAL POSTS|Final count: KMT keeps Taipei, DPP doubles its map|Final tallies give KMT 11 of 22 local posts, DPP 10 and 1 independent. Chiang Wan-an holds Taipei with 53.7%, while DPP flips Taichung.|Taiwan stays blue, yet DPP doubles its counties in its strongest local night in a decade.|Taiwan Central Election Commission - Taipei Times|22 LOCAL POSTS;KMT:11;DPP:10;Ind:1',
-'3|MIDDLE EAST|CLAIM|Hormuz|GULF SHIPPING|hormuz|TANKERS MINED|Iran: two more tankers mined off Hormuz|Iran’s Revolutionary Guard says two tankers struck naval mines near Khasab. Both ships are unnamed; the claim is unverified and Washington calls it a fabrication.|War already chokes Gulf oil transit; every unnamed hull remains a rumour until verified.|Iranian Revolutionary Guard - Reuters - Associated Press|',
-'4|CAUCASUS|REPORTED|Tbilisi|PROTEST|tbilisi|EU PATH RALLY|Thousands rally for Georgia’s EU path|Thousands march in Tbilisi demanding a return to Georgia’s EU path; the rally fills the avenue by parliament.|The march puts Georgia’s EU course back on the street.|Agence France-Presse|',
-].map(S);
-export const grid:Story[]=[
-'5|SE ASIA|REPORTED|Moe Bye|WAR|moebye|21 KILLED|Strikes kill 21 at wedding; 60 dead in three days|Airstrikes hit a wedding house in Moe Bye, killing 21; three days of raids claim 60 lives, officials say.||Associated Press - BBC News|',
-'6|OCEANIA|CONFIRMED|Melbourne|ELECTION|melbourne|LANDSLIDE|Coalition sweeps Victoria after 12 years of Labor|Sunday counts seal a landslide ending 12 years of Labor rule; Jess Wilson, 36, is premier-elect.||ABC - Victorian Electoral Commission|',
-'7|E. EUROPE|OFFICIAL|Kyiv|WAR|kyiv|162 DRONES|Ukraine counts 162 drones in the night barrage|Air force says 141 of 162 Russian drones were downed in night barrage; strikes kill 10 civilians.||Ukraine Air Force - Associated Press|',
-'8|MIDDLE EAST|REPORTED|Jerusalem|POLITICS|jerusalem|ROTATION|Netanyahu offers Eisenkot the first turn as PM|Caretaker PM proposes a rotation giving Gadi Eisenkot the first turn as PM; talks open Sunday.||Reuters - BBC News|',
-'9|N. AMERICA|REPORTED|Los Angeles|EARTHQUAKE|laquake|M5.0 QUAKE|M5.0 quake rattles LA, 40 aftershocks|Offshore M5.0 quake at 02:06 UTC shakes Los Angeles with 40+ aftershocks; no major damage is reported.||US Geological Survey - CNN|',
-'10|S. ASIA|CONFIRMED|Kunar|DISASTER|kunar|10 DEAD|School blast toll stands at 10 dead, 110 hurt|Officials confirm 10 killed and 110 hurt after an explosives blast tore through an Asadabad school.||Associated Press - BBC News|',
-'11|LATAM|REPORTED|Piura|CLIMATE|piura|143MM RAIN|Record rain floods Piura; El Nino toll hits 34|Record 143 mm downpour floods northern Peru, prompting 400 rescues as the El Nino toll hits 34.||Al Jazeera - Associated Press|',
-'12|EUROPE|VOTING|Bern|REFERENDUM|bern|4 BALLOTS|Swiss vote on pensions, fireworks and taxes|Four national bills go to voters: VAT pension hike, fireworks curbs, couples’ tax and arms rules.||Swissinfo - Reuters|',
-'13|E. ASIA|OFFICIAL|Kamchatka|EARTHQUAKE|kamchatka|M6.7 DEEP|Deep 188 km M6.7 quake strikes off Kamchatka|Deep 188 km tremor strikes off Petropavlovsk at 13:15 UTC Sat (01:15 Sun local); no tsunami.||US Geological Survey - EMSC|',
-'14|EUROPE|CONFIRMED|Bologna|TENNIS|bologna|FINAL TODAY|Spain face Italy in today’s Davis Cup final|Alcaraz guides Spain past Britain 2-0; hosts Italy chase a fourth straight title at 14:00 UTC.||ATP Tour - Davis Cup|',
-].map(S);
-export const featured:Story=S('40|EUROPE|CONFIRMED|Valencia|MOTORSPORT|valencia|VALENCIA GP|Fernández wins Valencia GP; Márquez second in final MotoGP race|Raúl Fernández (Trackhouse Aprilia) wins the season-ending Valencia Grand Prix; Marc Márquez second in his final MotoGP race, an eight-time champion; Acosta third; Aprilia take the constructors’ title.||Reuters - MotoGP.com|');
-const D=(t:string):DItem=>{const a=t.split('|');return{id:+a[0],region:a[1] as Region,city:a[2],text:a[3],src:a[4]}};
-export const digest:DItem[]=[
-'15|E. ASIA|Taipei|Nuclear referendum passes 62% (7.43M YES votes)|Taiwan CEC',
-'16|MIDDLE EAST|Lusail|George Russell starts on pole for tonight’s Qatar GP|Formula 1',
-'17|N. AMERICA|Cape Canaveral|Cygnus XL cargo mission lifts off 15:47 UTC for ISS; 11,000 lbs|NASA',
-'18|EUROPE|Vienna|Oil ministers meet Sunday to review 2027 output quotas|Reuters (OPEC+)',
-'19|LATAM|Quito|Ecuador holds local elections amid severe coastal flood alerts|Ecuador Electoral Council',
-'20|EUROPE|Crete|Greek coast guard rescues 1,000+ migrants across weekend|Associated Press',
-'21|EUROPE|Geneva|Gukesh and Sindarov play Game 5 of world chess match (2-2)|FIDE',
-'22|E. ASIA|Gyeongju|South Korea hilltop wildfire contained in seven hours|Korea Forest Service',
-'23|OCEANIA|Wellington|PM Luxon holds coalition talks with centrist rivals|Radio New Zealand',
-'24|E. EUROPE|Gagauzia|Moldovan autonomous region votes in governor runoff|Reuters',
-'25|MIDDLE EAST|Tehran|Rial slides near 3 million per dollar as food prices surge|Reuters',
-'26|N. AMERICA|Los Angeles|Beach Boys’ Mike Love dies at 85 (died Sat, reported Sun)|Euronews',
-'27|E. EUROPE|Nizhyn|Rescue ends after Russian drone strike; seven dead, one saved|Associated Press',
-'28|E. EUROPE|Tirana|Police use tear gas at anti-corruption march; 30 injured|Reuters',
-'29|MIDDLE EAST|Riyadh|Saudi air defences stop Houthi ballistic missiles over capital|Saudi Press Agency',
-'30|S. ASIA|New Delhi|Delimitation panel proposes freezing seat formula to 2051|NDTV',
-'31|S. ASIA|Jharkhand|Highway bus crash kills 13 pilgrims; PM offers relief|Press Trust of India',
-'32|SE ASIA|Jakarta|Tidal floods swamp north coast for fifth consecutive day|BMKG Indonesia',
-'33|CAUCASUS|Krasnodar|Ukrainian drones strike Russian oil refinery overnight|Reuters',
-'34|EUROPE|Vienna|2,500 march against gender violence in central rally|APA',
-'35|OCEANIA|Queensland|Four teenagers die in Lockyer Valley road crash|ABC News',
-'36|E. EUROPE|Rubizhne|Kyiv says strikes hit Russia’s Rubizhne drone operations base|United24',
-'37|MIDDLE EAST|Gaza|MSF reports two staff slain at marked Gaza clinic|Medecins Sans Frontieres - Reuters',
-'38|S. ASIA|Dhaka|Deadly party clash near Padma Bridge leaves one killed|Daily Star',
-'39|E. ASIA|Okinawa|M5.0 quake shakes Okinawa; no tsunami warning|US Geological Survey',
-].map(D);
-export const all:Story[]=[...heroes,...grid,featured];
-export const regionOrder:Region[]=['EUROPE','E. EUROPE','MIDDLE EAST','S. ASIA','E. ASIA','SE ASIA','OCEANIA','N. AMERICA','LATAM','CAUCASUS'];
-export const regionColor:Record<Region,string>={'EUROPE':'#8c1d1d','E. EUROPE':'#6a3d8f','MIDDLE EAST':'#a8620a','S. ASIA':'#127a5a','E. ASIA':'#1d4f8f','SE ASIA':'#0f6f7a','OCEANIA':'#8a6a06','N. AMERICA':'#2f5c2f','LATAM':'#b03a12','CAUCASUS':'#5b3a86'};
-const rl:Region[]=[...all.map(s=>s.region),...digest.map(d=>d.region)];
-export const regionCounts=regionOrder.map(region=>({region,n:rl.filter(r=>r===region).length})).filter(x=>x.n>0);
-export const badgeOrder:Badge[]=['CONFIRMED','OFFICIAL','REPORTED','CLAIM','VOTING'];
-export const counts={stories:all.length+digest.length,pictured:all.length,brief:digest.length,regions:regionCounts.length,scenes:all.length,badges:badgeOrder.map(b=>({b,n:all.filter(s=>s.badge===b).length}))};
-export const pins=[
-[1,'Madrid',40.4,-3.7,-26,-12],[2,'Taipei',25,121.6,12,-8],[3,'Hormuz',26.5,56.3,16,14],[4,'Tbilisi',41.7,44.8,14,-14],
-[5,'Moe Bye',19.8,97.1,14,4],[6,'Melbourne',-37.8,145,8,14],[7,'Kyiv',50.45,30.52,-24,-12],[8,'Jerusalem',31.77,35.21,-28,12],
-[9,'Los Angeles',34.05,-118.24,-8,-12],[10,'Kunar',34.9,71.1,4,-14],[11,'Piura',-5.19,-80.63,8,10],[12,'Bern',46.95,7.45,-14,-16],
-[13,'Kamchatka',53,158.6,6,-14],[14,'Bologna',44.49,11.34,10,10],[15,'Crete',35.2,25.1,6,18],
+export type Badge = 'CONFIRMED' | 'OFFICIAL' | 'REPORTED' | 'CLAIM' | 'VOTING';
+export type Region = 'EUROPE' | 'E. EUROPE' | 'MIDDLE EAST' | 'S. ASIA' | 'E. ASIA' | 'SE ASIA' | 'OCEANIA' | 'N. AMERICA' | 'LATAM' | 'CAUCASUS';
+export const REGIONS: Region[] = ['EUROPE', 'E. EUROPE', 'MIDDLE EAST', 'S. ASIA', 'E. ASIA', 'SE ASIA', 'OCEANIA', 'N. AMERICA', 'LATAM', 'CAUCASUS'];
+export const BADGES: Badge[] = ['CONFIRMED', 'OFFICIAL', 'REPORTED', 'CLAIM', 'VOTING'];
+export const RCOLOR: Record<Region, string> = {
+  EUROPE: '#1b3d8f', 'E. EUROPE': '#7a2f8f', 'MIDDLE EAST': '#a5202b', 'S. ASIA': '#b06a00',
+  'E. ASIA': '#0b6b5d', 'SE ASIA': '#1c7a3c', OCEANIA: '#8a5a00', 'N. AMERICA': '#234f7a', LATAM: '#0f6b8a', CAUCASUS: '#8f3a12'
+};
+export interface Pictured {
+  n: number; kind: 'hero' | 'grid'; region: Region; badge: Badge; city: string;
+  hl: [string, string]; body: string; why: string; src: string; art: string; label: string;
+}
+export interface Digest { n: number; region: Region; badge: Badge; city: string; text: string; src: string; }
+
+export const HEROES: Pictured[] = [
+  { n: 1, kind: 'hero', region: 'EUROPE', badge: 'VOTING', city: 'MADRID', art: 'spain', label: '350 SEATS',
+    hl: ['Spain votes in a snap election;', 'far right may decide who governs'],
+    body: '38.7 million voters pick 350 Congress seats (176 for a majority) from 08:00 to 19:00 UTC. Polls put PP at 31.5%, PSOE 29% and Vox 18%.',
+    why: 'A PP-Vox pact would put the far right in government for the first time since Franco.',
+    src: 'El Pais - Reuters - Spanish Interior Ministry' },
+  { n: 2, kind: 'hero', region: 'E. ASIA', badge: 'CONFIRMED', city: 'TAIPEI', art: 'taiwan', label: '22 LOCAL POSTS',
+    hl: ['KMT keeps Taipei; DPP', 'doubles its county map'],
+    body: 'KMT takes 11 of 22 posts, DPP 10, 1 independent. Chiang Wan-an holds Taipei at 53.7%; DPP flips Taichung.',
+    why: 'Taiwan stays blue, yet the DPP doubles its counties in its strongest local night in a decade.',
+    src: 'Taiwan Central Election Commission - Taipei Times' },
+  { n: 3, kind: 'hero', region: 'MIDDLE EAST', badge: 'CLAIM', city: 'HORMUZ', art: 'hormuz', label: 'TANKERS MINED',
+    hl: ['Iran: two more tankers', 'mined off Hormuz'],
+    body: "The Guard says two tankers hit mines near Khasab; both hulls unnamed, the US calls it a fabrication.",
+    why: 'War already chokes Gulf oil transit; every unnamed hull remains a rumour until verified.',
+    src: 'Iranian Revolutionary Guard - Reuters - Associated Press' },
+  { n: 4, kind: 'hero', region: 'CAUCASUS', badge: 'REPORTED', city: 'TBILISI', art: 'tbilisi', label: 'EU PATH RALLY',
+    hl: ['Thousands fill Tbilisi', "for Georgia's EU path"],
+    body: 'Thousands march in Tbilisi demanding a return to Georgia\u2019s EU path; the rally fills the avenue below the parliament.',
+    why: "The march puts Georgia's EU course back on the street.",
+    src: 'Agence France-Presse' }
 ];
-export const utc=[['02:06','LA M5.0'],['03:00','Taiwan final count'],['08:00','Spain polls open'],['14:00','Davis Cup final'],['15:47','Cygnus launch'],['19:00','Spain polls close']];
-export const numbers=[['38.7M','Spanish voters eligible'],['162','drones in Ukraine night barrage'],['176','seats for a majority in Spain'],['M6.7','quake off Kamchatka (13:15 UTC Sat)']];
-export const deck='Spain votes in a snap election - Taiwan’s final count keeps Taipei blue, doubles DPP map - Iran claims two tankers mined off Hormuz';
-export const digestBadge:Record<number,Badge>={15:'CONFIRMED',17:'OFFICIAL',18:'OFFICIAL',19:'VOTING',22:'OFFICIAL',24:'VOTING',29:'OFFICIAL',30:'OFFICIAL',32:'OFFICIAL',39:'OFFICIAL'};
-export const allBadges=badgeOrder.map(b=>({b,n:[...all.map(s=>s.badge),...digest.map(d=>digestBadge[d.id]||'REPORTED')].filter(x=>x===b).length}));
+
+export const GRID: Pictured[] = [
+  { n: 5, kind: 'grid', region: 'SE ASIA', badge: 'REPORTED', city: 'MOE BYE', art: 'moebye', label: '21 KILLED',
+    hl: ['Airstrikes kill 21 at a', 'wedding; 60 die in 3 days'],
+    body: 'Airstrikes hit a wedding house in Moe Bye, killing 21; three days of raids claim 60 lives.',
+    why: 'Three days of raids, one wedding house.', src: 'Associated Press - BBC News' },
+  { n: 6, kind: 'grid', region: 'OCEANIA', badge: 'CONFIRMED', city: 'MELBOURNE', art: 'melbourne', label: 'LANDSLIDE',
+    hl: ['Coalition wins Victoria', 'Labor out after 12 years'],
+    body: 'Counts seal a landslide ending 12 years of Labor rule; Jess Wilson, 36, is premier-elect.',
+    why: 'A 36-year-old premier-elect takes Victoria.', src: 'ABC - Victorian Electoral Commission' },
+  { n: 7, kind: 'grid', region: 'E. EUROPE', badge: 'OFFICIAL', city: 'KYIV', art: 'kyiv', label: '162 DRONES',
+    hl: ['Ukraine downs 141 of', '162 drones in one night'],
+    body: 'Air force: 141 of 162 drones downed in the night barrage; strikes kill 10 civilians.',
+    why: 'Interception rates, not just hits, now shape the war.', src: 'Ukraine Air Force - Associated Press' },
+  { n: 8, kind: 'grid', region: 'MIDDLE EAST', badge: 'REPORTED', city: 'JERUSALEM', art: 'jerusalem', label: 'ROTATION',
+    hl: ['PM rotation offered;', 'Eisenkot gets first turn'],
+    body: 'The caretaker PM proposes a rotation giving Eisenkot the first turn; talks open Sunday.',
+    why: 'A rotation deal would reorder the Knesset.', src: 'Reuters - BBC News' },
+  { n: 9, kind: 'grid', region: 'N. AMERICA', badge: 'REPORTED', city: 'LOS ANGELES', art: 'laquake', label: 'M5.0 QUAKE',
+    hl: ['M5.0 quake rattles LA', 'with 40 aftershocks'],
+    body: 'Offshore tremor at 02:06 UTC shakes LA with 40+ aftershocks; no major damage.',
+    why: 'The coast shook before the city woke.', src: 'US Geological Survey - CNN' },
+  { n: 10, kind: 'grid', region: 'S. ASIA', badge: 'CONFIRMED', city: 'KUNAR', art: 'kunar', label: '10 DEAD',
+    hl: ['School blast kills 10,', '110 hurt in Asadabad'],
+    body: 'Officials: 10 killed, 110 hurt as a blast tore through an Asadabad school.',
+    why: 'A school, not a checkpoint, was hit.', src: 'Associated Press - BBC News' },
+  { n: 11, kind: 'grid', region: 'LATAM', badge: 'REPORTED', city: 'PIURA', art: 'piura', label: '143MM RAIN',
+    hl: ['Record rain floods Piura', 'as El Nino toll hits 34'],
+    body: 'Record 143 mm swamps northern Peru, forcing 400 rescues; the El Nino toll hits 34.',
+    why: 'One day of rain undid a season of defences.', src: 'Al Jazeera - Associated Press' },
+  { n: 12, kind: 'grid', region: 'EUROPE', badge: 'VOTING', city: 'BERN', art: 'bern', label: '4 BALLOTS',
+    hl: ['Swiss vote on pensions,', 'fireworks and taxes'],
+    body: "Four national bills: a VAT pension hike, fireworks curbs, couples' tax and arms rules.",
+    why: 'Four bills, one Sunday ballot.', src: 'Swissinfo - Reuters' },
+  { n: 13, kind: 'grid', region: 'E. ASIA', badge: 'OFFICIAL', city: 'KAMCHATKA', art: 'kamchatka', label: 'M6.7 DEEP',
+    hl: ['M6.7 quake strikes off', 'Kamchatka at 188 km'],
+    body: 'Deep 188 km tremor strikes off Petropavlovsk at 13:15 UTC Sat (01:15 Sun local); no tsunami.',
+    why: 'Deep and offshore, the wave never came.', src: 'US Geological Survey - EMSC' },
+  { n: 14, kind: 'grid', region: 'EUROPE', badge: 'CONFIRMED', city: 'BOLOGNA', art: 'bologna', label: 'FINAL TODAY',
+    hl: ['Spain face Italy today', 'in the Davis Cup final'],
+    body: 'Alcaraz sends Spain past Britain 2-0; Italy chase a fourth straight title at 14:00 UTC.',
+    why: 'A fourth straight title is on the line.', src: 'ATP Tour - Davis Cup' }
+];
+
+export const DIGEST: Digest[] = [
+  { n: 15, region: 'E. ASIA', badge: 'CONFIRMED', city: 'Taipei', text: 'Nuclear referendum passes 62% (7.43M YES votes)', src: 'Taiwan Central Election Commission' },
+  { n: 16, region: 'MIDDLE EAST', badge: 'REPORTED', city: 'Lusail', text: "George Russell starts on pole for tonight's Qatar Grand Prix", src: 'Formula 1' },
+  { n: 17, region: 'N. AMERICA', badge: 'OFFICIAL', city: 'Cape Canaveral', text: 'NASA Cygnus XL cargo mission lifts off 15:47 UTC for ISS; 11,000 lbs aboard', src: 'NASA' },
+  { n: 18, region: 'EUROPE', badge: 'OFFICIAL', city: 'Vienna', text: 'Oil ministers meet Sunday to review 2027 output quotas', src: 'Reuters (OPEC+)' },
+  { n: 19, region: 'LATAM', badge: 'VOTING', city: 'Quito', text: 'Ecuador holds local elections amid severe coastal flood alerts', src: 'Ecuador Electoral Council' },
+  { n: 20, region: 'EUROPE', badge: 'REPORTED', city: 'Crete', text: 'Greek coast guard rescues 1,000+ migrants across weekend', src: 'Associated Press' },
+  { n: 21, region: 'EUROPE', badge: 'REPORTED', city: 'Geneva', text: 'Gukesh and Sindarov play Game 5 of world chess match (2-2)', src: 'FIDE' },
+  { n: 22, region: 'E. ASIA', badge: 'OFFICIAL', city: 'Gyeongju', text: 'South Korea hilltop wildfire contained in seven hours', src: 'Korea Forest Service' },
+  { n: 23, region: 'OCEANIA', badge: 'REPORTED', city: 'Wellington', text: 'PM Luxon holds coalition talks with centrist rivals', src: 'Radio New Zealand' },
+  { n: 24, region: 'E. EUROPE', badge: 'VOTING', city: 'Gagauzia', text: 'Moldovan autonomous region votes in governor runoff', src: 'Reuters' },
+  { n: 25, region: 'MIDDLE EAST', badge: 'REPORTED', city: 'Tehran', text: 'Rial slides near 3 million per dollar as food prices surge', src: 'Reuters' },
+  { n: 26, region: 'N. AMERICA', badge: 'REPORTED', city: 'Los Angeles', text: "Beach Boys' Mike Love dies at 85 (died Sat, reported Sun)", src: 'Euronews' },
+  { n: 27, region: 'E. EUROPE', badge: 'REPORTED', city: 'Nizhyn', text: 'Rescue ends after Russian drone strike; seven dead, one saved', src: 'Associated Press' },
+  { n: 28, region: 'E. EUROPE', badge: 'REPORTED', city: 'Tirana', text: 'Police use tear gas at anti-corruption march; 30 injured', src: 'Reuters' },
+  { n: 29, region: 'MIDDLE EAST', badge: 'OFFICIAL', city: 'Riyadh', text: 'Saudi air defences stop Houthi ballistic missiles over capital', src: 'Saudi Press Agency' },
+  { n: 30, region: 'S. ASIA', badge: 'OFFICIAL', city: 'New Delhi', text: 'Delimitation panel proposes freezing seat formula to 2051', src: 'NDTV' },
+  { n: 31, region: 'S. ASIA', badge: 'REPORTED', city: 'Jharkhand', text: 'Highway bus crash kills 13 pilgrims; PM offers relief', src: 'Press Trust of India' },
+  { n: 32, region: 'SE ASIA', badge: 'OFFICIAL', city: 'Jakarta', text: 'Tidal floods swamp north coast for fifth consecutive day', src: 'BMKG Indonesia' },
+  { n: 33, region: 'CAUCASUS', badge: 'REPORTED', city: 'Krasnodar', text: 'Ukrainian drones strike Russian oil refinery overnight', src: 'Reuters' },
+  { n: 34, region: 'EUROPE', badge: 'REPORTED', city: 'Vienna', text: '2,500 march against gender violence in central rally', src: 'APA' },
+  { n: 35, region: 'OCEANIA', badge: 'REPORTED', city: 'Queensland', text: 'Four teenagers die in Lockyer Valley road crash', src: 'ABC News' },
+  { n: 36, region: 'E. EUROPE', badge: 'REPORTED', city: 'Rubizhne', text: "Kyiv says strikes hit Russia's Rubizhne drone operations base", src: 'United24' },
+  { n: 37, region: 'MIDDLE EAST', badge: 'REPORTED', city: 'Gaza', text: 'MSF reports two staff slain at marked Gaza clinic', src: 'Medecins Sans Frontieres - Reuters' },
+  { n: 38, region: 'S. ASIA', badge: 'REPORTED', city: 'Dhaka', text: 'Deadly party clash near Padma Bridge leaves one killed', src: 'Daily Star' },
+  { n: 39, region: 'E. ASIA', badge: 'OFFICIAL', city: 'Okinawa', text: 'M5.0 quake shakes Okinawa; no tsunami warning', src: 'US Geological Survey' }
+];
+
+export const PICTURED = [...HEROES, ...GRID];
+export function regionCounts() {
+  const m: Record<string, number> = {};
+  for (const r of REGIONS) m[r] = 0;
+  for (const s of [...PICTURED, ...DIGEST]) m[s.region]++;
+  return m;
+}
+export function badgeCounts() {
+  const m: Record<string, number> = {};
+  for (const b of BADGES) m[b] = 0;
+  for (const s of [...PICTURED, ...DIGEST]) m[s.badge]++;
+  return m;
+}
+export const TOTAL = PICTURED.length + DIGEST.length;
